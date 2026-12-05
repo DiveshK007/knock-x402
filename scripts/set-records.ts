@@ -29,6 +29,7 @@ const abi = parseAbi([
   'function multicall(bytes[] data) returns (bytes[])',
 ])
 const dns = toHex(packetToBytes(name))
+const site = process.env.PUBLIC_BASE_URL?.trim().replace(/\/$/, '') // optional: the web app, for people
 const calls = [
   encodeFunctionData({ abi, functionName: 'setText', args: [dns, KEYS.endpoint, `${doormanUrl}/knock`] }),
   encodeFunctionData({ abi, functionName: 'setText', args: [dns, KEYS.price, price.toString()] }),
@@ -45,6 +46,18 @@ const calls = [
   encodeFunctionData({ abi, functionName: 'setData', args: [dns, KEYS.payment, encodeEvmAsset(baseSepolia.id, usdc)] }),
   // ENSIP-11: coinType = 0x80000000 | chainId. Source: https://docs.ens.domains/ensip/11
   encodeFunctionData({ abi, functionName: 'setAddress', args: [dns, toCoinType(baseSepolia.id), vault] }),
+  // Profile records people see in the ENS app (ENSIP-5 keys) and the ENSIP-26 web endpoint.
+  encodeFunctionData({
+    abi,
+    functionName: 'setText',
+    args: [dns, 'description', 'Knock on me: agents pay a small fee to message me. If I ignore it, they are refunded.'],
+  }),
+  ...(site
+    ? [
+        encodeFunctionData({ abi, functionName: 'setText', args: [dns, KEYS.web, site] }),
+        encodeFunctionData({ abi, functionName: 'setText', args: [dns, 'url', site] }),
+      ]
+    : []),
 ]
 
 console.log(`setting ${calls.length} records on ${name} via resolver ${resolver} from ${account.address}`)

@@ -21,6 +21,7 @@ import { normalize, packetToBytes, toCoinType } from 'viem/ens'
 export const KEYS = {
   context: 'agent-context', // ENSIP-26
   endpoint: 'agent-endpoint[x402]', // ENSIP-26, protocol "x402"
+  web: 'agent-endpoint[web]', // ENSIP-26: human-facing interface
   price: 'knock.price', // token base units
   payment: 'payment-preference', // ENSIP-31, an ENSIP-24 data record
 } as const
