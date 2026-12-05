@@ -20,28 +20,33 @@ export type DoormanOptions = {
   db: Db
   vault?: Vault // Issue 3+: the Bloxchain account; without it, knocks are paid but nothing is refundable
   onPaid?: (k: Knock) => Promise<void> // Issue 4: vault refund request + Telegram (must be idempotent)
-  // EIP-3009 authorizationState(from, nonce) on the token: settles what the facilitator could not confirm.
-  authorizationUsed?: (from: Address, nonce: Hex) => Promise<boolean>
+  // For reconcile(): the payment tx of an unsettled knock, null if it provably never paid (see settlement.ts).
+  settlementOf?: (k: Knock) => Promise<Hex | null>
 }
 
 // An exact-EVM authorization is valid for maxTimeoutSeconds (300 s by default); past this, unused means never.
 const SETTLE_WINDOW_MS = 10 * 60 * 1000
 
+export const errMsg = (e: unknown) => (e as { shortMessage?: string }).shortMessage ?? (e as Error).message
+
 // EIP-3009 authorization inside an exact-EVM payload.
 const authOf = (p: PaymentPayload) =>
-  (p.payload as { authorization?: { from: string; nonce: string; value: string } }).authorization
+  (p.payload as { authorization?: { from: string; to: string; nonce: string; value: string } }).authorization
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max
-const optStr = (v: unknown, max: number) => v === undefined || str(v, max)
+// Single-line fields end up in the owner's Telegram header: no newlines or other control characters.
+const line = (v: unknown, max: number) => str(v, max) && !/[\u0000-\u001f\u007f]/.test(v as string)
 const optBool = (v: unknown) => v === undefined || typeof v === 'boolean'
 
 // Runs before the paywall, so a bad body is never charged.
 const validate: RequestHandler = (req, res, next) => {
   const b = req.body ?? {}
-  if (!str(b.from, 200)) return void res.status(400).json({ error: '"from" is required (max 200 chars)' })
+  if (!line(b.from, 200)) return void res.status(400).json({ error: '"from" is required (one line, max 200 chars)' })
   if (!str(b.message, 1000)) return void res.status(400).json({ error: '"message" is required (max 1000 chars)' })
-  if (!optStr(b.fromName, 100)) return void res.status(400).json({ error: '"fromName" max 100 chars' })
-  if (!optStr(b.replyTo, 200)) return void res.status(400).json({ error: '"replyTo" max 200 chars' })
+  if (!(b.fromName === undefined || line(b.fromName, 100)))
+    return void res.status(400).json({ error: '"fromName" is one line, max 100 chars' })
+  if (!(b.replyTo === undefined || line(b.replyTo, 200)))
+    return void res.status(400).json({ error: '"replyTo" is one line, max 200 chars' })
   if (!optBool(b.public)) return void res.status(400).json({ error: '"public" must be a boolean' })
   next()
 }
@@ -58,7 +63,9 @@ export function createApp(o: DoormanOptions) {
     `SELECT * FROM knocks WHERE status = 'PAID' OR (status = 'DELIVERED' AND notifiedAt IS NULL)`,
   )
   const dropById = db.prepare(`DELETE FROM knocks WHERE id = ? AND status = 'VERIFIED'`)
-  const paid = (k: Knock) => o.onPaid?.(k).catch((e) => console.error(`knock ${k.id}: after-payment step failed:`, e))
+  // Log the message only: error objects can carry URLs with secrets (Telegram bot token, RPC API keys).
+  const paid = (k: Knock) =>
+    o.onPaid?.(k).catch((e) => console.error(`knock ${k.id}: after-payment step failed: ${errMsg(e)}`))
   const insert =
     db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, fromName, replyTo, message, amount, paymentNonce, status, createdAt, public)
     VALUES (@id, @sender, @claimedFrom, @fromName, @replyTo, @message, @amount, @paymentNonce, 'VERIFIED', @createdAt, @public)`)
@@ -76,10 +83,10 @@ export function createApp(o: DoormanOptions) {
   // Run at boot and on a timer: finish knocks that a crash, timeout or RPC error left half-done.
   async function reconcile(now = Date.now()) {
     for (const k of staleUnsettled.all(now - SETTLE_WINDOW_MS)) {
-      const used = await o.authorizationUsed?.(k.sender as Address, k.paymentNonce as Hex).catch(() => undefined)
-      if (used === false)
-        dropById.run(k.id) // expired unused: there was never a payment
-      else if (used) markPaid.run(null, k.paymentNonce) // delivered by the loop below
+      const tx = await o.settlementOf?.(k).catch(() => undefined) // undefined: RPC trouble, try next time
+      if (tx === null)
+        dropById.run(k.id) // never paid while the authorization was valid
+      else if (tx) markPaid.run(tx, k.paymentNonce) // delivered by the loop below
     }
     for (const k of unfinished.all()) await paid(k)
   }
@@ -119,7 +126,14 @@ export function createApp(o: DoormanOptions) {
     // Only reached with a facilitator-verified payment; settlement runs after this responds.
     const payload = decodePaymentSignatureHeader(String(req.header('payment-signature') ?? req.header('x-payment')))
     const auth = authOf(payload)
-    if (!auth) return void res.status(400).json({ error: 'unsupported payment payload (EIP-3009 expected)' })
+    // The facilitator settles whichever authorization type the payload carries (Permit2 wins if present), but we
+    // record sender/amount/nonce from the EIP-3009 one: accept only plain EIP-3009 that pays exactly our terms.
+    // A 4xx here makes the middleware cancel settlement.
+    const p = payload.payload as Record<string, unknown>
+    if (!auth || 'permit2Authorization' in p)
+      return void res.status(400).json({ error: 'unsupported payment payload (EIP-3009 expected)' })
+    if (getAddress(auth.to) !== getAddress(o.payTo) || BigInt(auth.value) !== config.price)
+      return void res.status(400).json({ error: 'payment authorization does not match the price and recipient' })
     const id = randomUUID()
     try {
       insert.run({
@@ -130,7 +144,7 @@ export function createApp(o: DoormanOptions) {
         replyTo: req.body.replyTo ?? null,
         public: req.body.public === true ? 1 : 0,
         message: req.body.message,
-        amount: auth.value,
+        amount: config.price.toString(),
         paymentNonce: auth.nonce,
         createdAt: Date.now(),
       })

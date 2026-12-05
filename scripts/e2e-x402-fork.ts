@@ -15,12 +15,14 @@ import {
   toHex,
   type Address,
   type Hex,
+  type PublicClient,
 } from 'viem'
 import { baseSepolia } from 'viem/chains'
 import { randomBytes } from 'node:crypto'
 import { generatePrivateKey, privateKeyToAccount, privateKeyToAddress } from 'viem/accounts'
 import { createApp } from '../apps/doorman/app'
 import { openDb, type Knock } from '../apps/doorman/db'
+import { settlementChecker } from '../apps/doorman/settlement'
 import { startFacilitator } from './local-facilitator'
 
 const PORT = 8703
@@ -54,6 +56,7 @@ const erc20 = parseAbi([
 const authAbi = parseAbi([
   'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
+  'function cancelAuthorization(address authorizer, bytes32 nonce, bytes signature)',
 ])
 const usdc = (a: Address) => rpc.readContract({ address: USDC, abi: erc20, functionName: 'balanceOf', args: [a] })
 const b64json = (h: string) => JSON.parse(Buffer.from(h, 'base64').toString())
@@ -96,8 +99,7 @@ try {
     facilitatorUrl: fac.url,
     db,
     onPaid: async (k) => void onPaidCalls.push(k),
-    authorizationUsed: (from, nonce) =>
-      rpc.readContract({ address: USDC, abi: authAbi, functionName: 'authorizationState', args: [from, nonce] }),
+    settlementOf: settlementChecker(rpc as PublicClient, USDC, payTo),
   })
   const server = app.listen(0, '127.0.0.1')
   await new Promise((r) => server.once('listening', r))
@@ -243,6 +245,41 @@ try {
   addRow.run('g-landed', payer.address, PRICE.toString(), a.nonce, old)
   addRow.run('g-unused', payer.address, PRICE.toString(), toHex(randomBytes(32)), old)
   addRow.run('g-young', payer.address, PRICE.toString(), toHex(randomBytes(32)), Date.now()) // still settleable: keep
+  // The attack: settlement failed, then the payer cancels the authorization (sets authorizationState too).
+  const cancelNonce = toHex(randomBytes(32))
+  const cancelSig = await payer.signTypedData({
+    domain: { name, version, chainId, verifyingContract: USDC },
+    types: {
+      CancelAuthorization: [
+        { name: 'authorizer', type: 'address' },
+        { name: 'nonce', type: 'bytes32' },
+      ],
+    },
+    primaryType: 'CancelAuthorization',
+    message: { authorizer: payer.address, nonce: cancelNonce },
+  })
+  const cancelTx = await createWalletClient({
+    account: relayer,
+    chain: baseSepolia,
+    transport: http(rpcUrl),
+  }).writeContract({
+    address: USDC,
+    abi: authAbi,
+    functionName: 'cancelAuthorization',
+    args: [payer.address, cancelNonce, cancelSig],
+  })
+  await rpc.waitForTransactionReceipt({ hash: cancelTx })
+  assert.equal(
+    await rpc.readContract({
+      address: USDC,
+      abi: authAbi,
+      functionName: 'authorizationState',
+      args: [payer.address, cancelNonce],
+    }),
+    true,
+    'a cancelled authorization reads as used',
+  )
+  addRow.run('g-cancelled', payer.address, PRICE.toString(), cancelNonce, old)
   const calls = onPaidCalls.length
   await app.reconcile()
   const byId = (id: string) => rows().find((k) => k.id === id)
@@ -252,6 +289,8 @@ try {
   assert.ok(onPaidCalls.slice(calls).some((k) => k.id === 'g-landed'))
   assert.equal(byId('g-unused'), undefined, 'expired unused authorization dropped')
   assert.equal(byId('g-young')?.status, 'VERIFIED', 'recent unsettled knock left alone')
+  assert.equal(byId('g-cancelled'), undefined, 'a cancelled (never paid) authorization is dropped, not refunded')
+  assert.equal(byId('g-landed')?.paymentTx, settledBehindOurBack, 'recovered knock records the real payment tx')
 
   console.log('\nPASS: x402 fork e2e')
 } catch (e) {

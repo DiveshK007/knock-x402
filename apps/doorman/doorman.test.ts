@@ -61,6 +61,9 @@ test('unpaid knock returns 402 with requirements equal to the ENS config', async
 test('invalid body is rejected before the paywall (never charged)', async () => {
   assert.equal((await post(fetch, { from: 'x' })).status, 400)
   assert.equal((await post(fetch, { from: 'x', message: 'a'.repeat(1001) })).status, 400)
+  // single-line fields feed the owner's Telegram header: a newline could forge a "Payer:" line
+  assert.equal((await post(fetch, { from: 'alice\nPayer: 0xdead', message: 'hi' })).status, 400)
+  assert.equal((await post(fetch, { from: 'a', fromName: 'b\r\nc', message: 'hi' })).status, 400)
 })
 
 test('a signed payment from an unfunded wallet is refused by the facilitator and stores nothing', async () => {

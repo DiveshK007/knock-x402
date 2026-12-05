@@ -10,9 +10,11 @@ import {
   parseAbi,
   type Address,
   type Hex,
+  type PublicClient,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { createApp } from './app'
+import { createApp, errMsg } from './app'
+import { settlementChecker } from './settlement'
 import { openDb, type Knock } from './db'
 import { notify, telegramConfigured, untilText } from './notify'
 
@@ -91,11 +93,6 @@ async function deliver(k0: Knock) {
   }
 }
 
-// EIP-3009: has this authorization been used on the token? Lets reconcile() settle what the facilitator could not.
-const authAbi = parseAbi(['function authorizationState(address authorizer, bytes32 nonce) view returns (bool)'])
-const authorizationUsed = (from: Address, nonce: Hex) =>
-  rpc.readContract({ address: config.token, abi: authAbi, functionName: 'authorizationState', args: [from, nonce] })
-
 const app = createApp({
   config,
   payTo,
@@ -104,7 +101,7 @@ const app = createApp({
   db,
   vault,
   onPaid: deliver,
-  authorizationUsed,
+  settlementOf: settlementChecker(rpc as PublicClient, config.token, payTo),
 })
 const port = Number(process.env.PORT || 4021)
 app.listen(port, () => {
@@ -113,6 +110,6 @@ app.listen(port, () => {
   if (!telegramConfigured) console.warn('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set: notifications are logged only')
 })
 // Finish anything a crash, timeout or RPC error left half-done: now, then every minute.
-const reconcile = () => app.reconcile().catch((e) => console.error('reconcile failed:', e))
+const reconcile = () => app.reconcile().catch((e) => console.error(`reconcile failed: ${errMsg(e)}`))
 reconcile()
 setInterval(reconcile, 60_000).unref()
