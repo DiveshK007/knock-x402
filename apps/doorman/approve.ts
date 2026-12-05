@@ -133,11 +133,12 @@ export function mountApprove(app: Express, o: { db: Db; vault?: Vault; config: K
         throw new HttpError(400, 'reply text is required (max 1000 chars)')
       pending.delete(b.token!) // one attempt per preparation: a retry prepares fresh payloads with fresh nonces
       const known: string[] = k.actionTxs ? JSON.parse(k.actionTxs) : []
-      if (p.action === 'reply') setReply.run(b.reply, k.id)
       // In order: one signer's meta-transactions must land in nonce order. Each hash is saved when broadcast.
       for (const [i, unsigned] of p.unsigned.entries()) {
         const step = p.steps[i]
         await vault.submit(unsigned, b.signatures[i], (hash) => {
+          // Reached only after the owner's signature verified and the tx was broadcast: now the reply is real.
+          if (p.action === 'reply' && i === 0) setReply.run(b.reply, k.id)
           txs.push(hash)
           setTxs.run(JSON.stringify([...known, ...txs]), k.id)
           if (step === 'release') setReleaseTx.run(hash, k.id)

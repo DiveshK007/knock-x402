@@ -4,7 +4,23 @@
 // refund request -> Ignore / Reply through apps/doorman (HTTP, JSON like the approve page), the doorman's self-pay
 // (scripts/negative-test.ts), an expired signature, and a delayed approve by the doorman.
 // Keys are generated per run. Run: pnpm tsx scripts/e2e-vault-fork.ts
-import { BasicFactory, GuardController, TxStatus, decodeRevert, extractRevertData } from '@bloxchain/sdk'
+import {
+  BasicFactory,
+  EngineBlox,
+  GUARD_CONTROLLER_FUNCTION_SELECTORS as SEL,
+  GuardController,
+  RUNTIME_RBAC_FUNCTION_SELECTORS as RBAC_SEL,
+  RUNTIME_RBAC_OPERATION_TYPES,
+  RoleConfigActionType,
+  TxAction,
+  TxStatus,
+  createBitmapFromActions,
+  decodeRevert,
+  encodeAddFunctionToRole,
+  encodeRemoveFunctionFromRole,
+  extractRevertData,
+  roleConfigBatchExecutionParams,
+} from '@bloxchain/sdk'
 import { fromJson, toJson } from '@knock/sdk'
 import { TIME_LOCK_SEC, mintVaultTx, openVault } from '@knock/sdk/vault'
 import { spawn } from 'node:child_process'
@@ -24,6 +40,7 @@ import {
   type Address,
   type Chain,
   type Hex,
+  zeroAddress,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { baseSepolia } from 'viem/chains'
@@ -257,6 +274,65 @@ try {
     await ownerGuard.approveTimeLockExecution(lateTx, { from: owner.address }),
   )
   ok((await vault.guard.getTransaction(lateTx)).status === TxStatus.COMPLETED, 'owner delayed approve -> COMPLETED')
+
+  // 9. A wallet acts with the union of its roles: if the owner ever grants BROADCASTER_ROLE (also held by the doorman)
+  // an approve step on transfer, check() must flag it and configureVault must strip it again.
+  const roleBatch = async (actions: { actionType: RoleConfigActionType; data: Hex }[]) => {
+    const mp = await vault.guard.createMetaTxParams(
+      address,
+      RBAC_SEL.ROLE_CONFIG_BATCH_META_SELECTOR,
+      TxAction.SIGN_META_REQUEST_AND_APPROVE,
+      300n,
+      0n,
+      owner.address,
+    )
+    const u = await vault.guard.generateUnsignedMetaTransactionForNew(
+      owner.address,
+      address,
+      0n,
+      5_000_000n,
+      RUNTIME_RBAC_OPERATION_TYPES.ROLE_CONFIG_BATCH,
+      RBAC_SEL.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
+      roleConfigBatchExecutionParams(pc, zeroAddress, actions),
+      mp,
+    )
+    return vault.submit(u, await owner.sign({ hash: u.message }))
+  }
+  const BR = EngineBlox.BROADCASTER_ROLE as Hex
+  const T = EngineBlox.ERC20_TRANSFER_SELECTOR as Hex
+  await roleBatch([
+    {
+      actionType: RoleConfigActionType.REMOVE_FUNCTION_FROM_ROLE,
+      data: encodeRemoveFunctionFromRole(pc, zeroAddress, BR, T),
+    },
+    {
+      actionType: RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
+      data: encodeAddFunctionToRole(pc, zeroAddress, BR, {
+        functionSelector: T,
+        grantedActionsBitmap: createBitmapFromActions([
+          TxAction.EXECUTE_META_APPROVE,
+          TxAction.EXECUTE_META_CANCEL,
+          TxAction.EXECUTE_META_REQUEST_AND_APPROVE,
+          TxAction.EXECUTE_TIME_DELAY_APPROVE,
+        ]),
+        handlerForSelectors: [
+          SEL.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR,
+          SEL.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR,
+          SEL.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+          SEL.APPROVE_TIMELOCK_EXECUTION_SELECTOR,
+        ],
+      }),
+    },
+  ])
+  const flagged = await vault.check(expectPolicy)
+  ok(
+    flagged.some((p) => p.includes('BROADCASTER (held by the doorman)')),
+    `check() flags it: ${flagged.join('; ')}`,
+  )
+  const strip = await vault.configureVault(owner.address, USDC)
+  ok(strip.length === 1, 'configureVault prepares one payload to strip it')
+  await vault.submit(strip[0].unsigned, await sign(strip[0].typedData))
+  ok((await vault.check(expectPolicy)).length === 0, 'after the strip check() is clean again')
 
   console.log('\nPASS: mint, configure, Ignore, Reply, self-pay revert, expired signature, delayed approve')
 } catch (e) {

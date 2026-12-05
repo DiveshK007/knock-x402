@@ -42,6 +42,7 @@ import {
 } from '@bloxchain/sdk'
 import { basicFactoryAbi } from '@bloxchain/sdk/abi/BasicFactory'
 import {
+  TransactionNotFoundError,
   createPublicClient,
   createWalletClient,
   encodeAbiParameters,
@@ -216,8 +217,15 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
       const want = BigInt(createBitmapFromActions(p.actions))
       const have = row ? BigInt(row.grantedActionsBitmap) : undefined
       const exact = p.role === DOORMAN_ROLE
-      if (have !== undefined && (exact ? have === want : (have & want) === want)) return []
-      return [{ ...p, have, bitmap: exact || have === undefined ? want : have | want }]
+      // The doorman wallet also holds BROADCASTER_ROLE and permissions are the union of a wallet's roles:
+      // strip any approve/sign step from BROADCASTER's transfer row, or the doorman could pay itself.
+      const strip =
+        p.role === EngineBlox.BROADCASTER_ROLE && p.selector === TRANSFER_SELECTOR
+          ? BigInt(createBitmapFromActions(DOORMAN_FORBIDDEN))
+          : 0n
+      const target = exact || have === undefined ? want : (have & ~strip) | want
+      if (have !== undefined && have === target) return []
+      return [{ ...p, have, bitmap: target }]
     })
   }
 
@@ -245,9 +253,16 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
 
     /** A refund request broadcast earlier: its txId if it landed, undefined if it reverted or never made it on chain. */
     async recoverRequest(hash: Hex) {
-      if (!(await publicClient.getTransaction({ hash }).catch(() => null))) return undefined // dropped
-      const receipt = await publicClient.waitForTransactionReceipt({ hash })
-      return receipt.status === 'success' ? requestFromReceipt(hash, receipt) : undefined
+      // Only "not found" means dropped; any other RPC error throws so the caller retries instead of filing twice.
+      const tx = await publicClient.getTransaction({ hash }).catch((e) => {
+        if (e instanceof TransactionNotFoundError) return null
+        throw e
+      })
+      if (!tx) return undefined
+      const receipt = await publicClient.waitForTransactionReceipt({ hash, checkReplacement: false })
+      // A different hash means another tx took this nonce: this request never landed.
+      if (receipt.transactionHash.toLowerCase() !== hash.toLowerCase() || receipt.status !== 'success') return undefined
+      return requestFromReceipt(hash, receipt)
     },
 
     /** On-chain status name of a ledger record: PENDING, COMPLETED, CANCELLED, FAILED, ... */
@@ -386,12 +401,12 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
     /** Issue 3 acceptance: reads the on-chain policy and reports every gap. Reads need a role-holding wallet. */
     async check(expect: { owner: Address; doorman: Address; token: Address; timeLockSec: bigint }) {
       const problems: string[] = []
-      const [owner, broadcasters, lock, doormanWallets, doormanPerms] = await Promise.all([
+      const [owner, broadcasters, lock, doormanWallets, doormanRoles] = await Promise.all([
         guard.owner(),
         guard.getBroadcasters(),
         guard.getTimeLockPeriodSec(),
         guard.getAuthorizedWallets(DOORMAN_ROLE).catch(() => [] as Address[]),
-        guard.getActiveRolePermissions(DOORMAN_ROLE).catch(() => []),
+        guard.getWalletRoles(expect.doorman),
       ])
       if (!isAddressEqual(owner, expect.owner)) problems.push(`owner is ${owner}, expected ${expect.owner}`)
       if (!broadcasters.some((b) => isAddressEqual(b, expect.doorman)))
@@ -399,10 +414,24 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
       if (lock !== expect.timeLockSec) problems.push(`time lock is ${lock}s, expected ${expect.timeLockSec}s`)
       if (!doormanWallets.some((w) => isAddressEqual(w, expect.doorman)))
         problems.push(`role ${DOORMAN_ROLE_NAME} does not hold the doorman wallet`)
+      // A wallet may act with the union of all its roles, so check every role the doorman wallet holds.
       const forbidden = BigInt(createBitmapFromActions(DOORMAN_FORBIDDEN))
-      for (const p of doormanPerms as { functionSelector: Hex; grantedActionsBitmap: number | bigint }[])
-        if (p.functionSelector === TRANSFER_SELECTOR && BigInt(p.grantedActionsBitmap) & forbidden)
-          problems.push(`role ${DOORMAN_ROLE_NAME} holds an approval/sign step on transfer: remove it`)
+      for (const role of doormanRoles) {
+        if (role.toLowerCase() === (EngineBlox.OWNER_ROLE as string).toLowerCase())
+          problems.push('the doorman wallet holds OWNER_ROLE')
+        const perms = (await guard.getActiveRolePermissions(role)) as {
+          functionSelector: Hex
+          grantedActionsBitmap: number | bigint
+        }[]
+        for (const p of perms)
+          if (
+            p.functionSelector.toLowerCase() === TRANSFER_SELECTOR.toLowerCase() &&
+            BigInt(p.grantedActionsBitmap) & forbidden
+          )
+            problems.push(
+              `role ${ROLE_NAMES[role.toLowerCase() as Hex] ?? role} (held by the doorman) has an approve/sign step on transfer`,
+            )
+      }
       const flow = await flowReadiness(guard, {
         selector: TRANSFER_SELECTOR,
         targets: [expect.token],
