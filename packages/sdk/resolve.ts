@@ -83,6 +83,10 @@ export function parsePaymentPreference(data: Hex) {
     )
       throw new Error('malformed payment-preference record')
     const chainType = (b[i + 2] << 8) | b[i + 3]
+    // ENSIP-31: every entry names an asset on a specific chain (no chain reference = malformed), and an eip155
+    // asset is a 20-byte token or the native coin (empty address). Any other entry voids the whole record.
+    if (refLen === 0 || (chainType === 0 && addrLen !== 0 && addrLen !== 20))
+      throw new Error('malformed payment-preference record')
     const ref = b.slice(i + 5, i + 5 + refLen)
     const evmToken = chainType === 0 && refLen > 0 && addrLen === 20
     entries.push({

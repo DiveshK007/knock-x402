@@ -26,4 +26,9 @@ test('encodes like the ENSIP-31 example and round-trips 3-byte chain ids', () =>
 
 test('rejects the whole record if any entry is malformed', () => {
   assert.throws(() => parsePaymentPreference(`${example}0001`))
+  const valid = encodeEvmAsset(8453, '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913').slice(2)
+  // eip155 entry with a 32-byte address, then a valid one: must not fall through to the valid entry
+  assert.throws(() => parsePaymentPreference(`0x000100000221052000${'11'.repeat(31)}${valid}`))
+  // entry without a chain reference (refLen 0) but with an address
+  assert.throws(() => parsePaymentPreference(`0x00010000001411${'11'.repeat(19)}${valid}`))
 })

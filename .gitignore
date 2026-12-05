@@ -4,8 +4,7 @@ dist/
 .env
 .env.*
 !.env.example
-*.sqlite
-*.sqlite-journal
+*.sqlite*
 *.tsbuildinfo
 .DS_Store
 next-env.d.ts

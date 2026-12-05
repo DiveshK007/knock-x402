@@ -15,7 +15,7 @@ At any point, `pnpm status` checks everything and prints the next step.
 | Test sender | 10 Base Sepolia USDC (no ETH needed) | https://faucet.circle.com (pick Base Sepolia) |
 | Your phone wallet (a plain EOA: MetaMask / Rainbow mobile, not a smart wallet) | ~0.005 Base Sepolia ETH | same Base faucet |
 
-Also choose the ENS name (5+ characters before `.eth`). Then `OWNER_ADDRESS` (phone wallet) and `ENS_NAME` go into `.env`.
+Also choose the ENS name (5+ characters before `.eth`), and a **recovery address**: a separate wallet you keep offline, for example a second account in your phone wallet (it can take over the vault after the 1-day lock, so it must not be any key in `.env`). Then `OWNER_ADDRESS` (phone wallet), `RECOVERY_ADDRESS` and `ENS_NAME` go into `.env`.
 
 ## 2. Register the name (ME)
 

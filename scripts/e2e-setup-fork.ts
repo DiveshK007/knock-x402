@@ -33,7 +33,8 @@ try {
       ...process.env,
       OWNER_ADDRESS: owner,
       DOORMAN_KEY: doormanKey,
-      ENS_OWNER_KEY: generatePrivateKey(), // recovery = its address
+      ENS_OWNER_KEY: generatePrivateKey(),
+      RECOVERY_ADDRESS: privateKeyToAddress(generatePrivateKey()), // a separate cold wallet
       USDC_BASE_SEPOLIA: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', // test value: Base Sepolia USDC (Circle docs)
       BASE_SEPOLIA_RPC_URL: rpcUrl,
       SETUP_PORT: '4050',
@@ -74,6 +75,7 @@ try {
   console.log(`${typedData.length} payloads to sign`)
   const signatures = []
   for (const td of typedData) signatures.push(await rpc<Hex>('eth_signTypedData_v4', [owner, td])) // phone signs
+  await api('/api/config/prepare', {}) // a stranger prepares meanwhile: the owner's token must still work
   const done = await api<{ txs: string[]; problems: string[] }>('/api/config/submit', { token, signatures })
   if (done.problems.length) throw new Error(`gaps after configure: ${done.problems.join('; ')}`)
   const again = await api<{ typedData: string[] }>('/api/config/prepare', {})

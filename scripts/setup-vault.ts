@@ -30,13 +30,20 @@ const chain = baseSepolia // where the vault lives (the ENS payment-preference w
 const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL || undefined
 const owner = getAddress(env('OWNER_ADDRESS'))
 const doorman = privateKeyToAccount(env('DOORMAN_KEY') as Hex)
-// Recovery must differ from the owner: default to the ENS owner wallet (also yours), override with RECOVERY_ADDRESS.
-const recovery = getAddress(process.env.RECOVERY_ADDRESS || privateKeyToAccount(env('ENS_OWNER_KEY') as Hex).address)
+// Recovery can take ownership of the vault after the time lock, so it must be a separate wallet you keep offline
+// (Bloxchain: "a cold wallet or a trusted party"), never a hot key from this .env.
+const recovery = getAddress(env('RECOVERY_ADDRESS'))
+const hot = [owner, doorman.address, privateKeyToAccount(env('ENS_OWNER_KEY') as Hex).address]
+if (process.env.SENDER_KEY) hot.push(privateKeyToAccount(process.env.SENDER_KEY as Hex).address)
+if (hot.some((a) => isAddressEqual(a, recovery)))
+  throw new Error('RECOVERY_ADDRESS must be a separate wallet (not the owner, doorman, ENS owner or sender)')
 const token = getAddress(env('USDC_BASE_SEPOLIA'))
 const pc = createPublicClient({ chain, transport: http(rpcUrl) })
 const explorer = chain.blockExplorers.default.url
 let vaultAddress = process.env.VAULT_ADDRESS ? getAddress(process.env.VAULT_ADDRESS) : undefined
-let pending: { token: string; unsigned: MetaTransaction[] } = { token: '', unsigned: [] }
+// Each preparation waits under its own token (5-minute deadline), so a stranger's prepare cannot discard the owner's.
+const pending = new Map<string, { unsigned: MetaTransaction[]; at: number }>()
+const PREP_MS = 5 * 60 * 1000
 
 const open = (a: Address) => openVault({ address: a, chain, account: doorman, rpcUrl })
 const deployed = async (a?: Address) => !!a && ((await pc.getCode({ address: a })) ?? '0x').length > 2
@@ -83,22 +90,25 @@ async function route(req: IncomingMessage, body: Record<string, unknown>) {
     case 'POST /api/config/prepare': {
       if (!(await deployed(vaultAddress))) throw new Error('deploy the vault first')
       const prepared = await open(vaultAddress!).configureVault(owner, token)
-      pending = { token: randomUUID(), unsigned: prepared.map((p) => p.unsigned) } // only this caller can submit them
+      for (const [t, p] of pending) if (Date.now() - p.at > PREP_MS) pending.delete(t)
+      const prepToken = randomUUID() // only this caller can submit these payloads
+      pending.set(prepToken, { unsigned: prepared.map((p) => p.unsigned), at: Date.now() })
       // serializeTypedData adds the EIP712Domain type and stringifies bigints: what eth_signTypedData_v4 expects.
       return {
-        token: pending.token,
+        token: prepToken,
         typedData: prepared.map((p) => serializeTypedData(p.typedData as Parameters<typeof serializeTypedData>[0])),
       }
     }
     case 'POST /api/config/submit': {
       const sigs = body.signatures
-      if (!pending.token || body.token !== pending.token) throw new Error('prepare again')
-      if (!Array.isArray(sigs) || sigs.length !== pending.unsigned.length || !sigs.every((s) => isHex(s)))
-        throw new Error(`expected ${pending.unsigned.length} signatures; prepare again`)
+      const prep = typeof body.token === 'string' ? pending.get(body.token) : undefined
+      if (!prep) throw new Error('prepare again')
+      if (!Array.isArray(sigs) || sigs.length !== prep.unsigned.length || !sigs.every((s) => isHex(s)))
+        throw new Error(`expected ${prep.unsigned.length} signatures; prepare again`)
       const vault = open(vaultAddress!)
       const txs: string[] = []
-      const batch = pending.unsigned
-      pending = { token: '', unsigned: [] } // one attempt per preparation
+      const batch = prep.unsigned
+      pending.delete(body.token as string) // one attempt per preparation
       for (const [i, unsigned] of batch.entries())
         txs.push(`${explorer}/tx/${(await vault.submit(unsigned, sigs[i])).hash}`)
       const left = await problems()

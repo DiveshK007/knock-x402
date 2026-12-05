@@ -58,7 +58,7 @@ async function run() {
   })
   add({
     name: 'funds: doorman',
-    ok: doormanEth >= parseEther('0.001'),
+    ok: doormanEth >= parseEther('0.0001'), // ~0.00002 ETH for the vault setup at 0.006 gwei; refunds ~0.000002 each
     detail: `${formatEther(doormanEth)} Base Sepolia ETH at ${doorman}`,
     next: `send ~0.01 Base Sepolia ETH to ${doorman}`,
   })
@@ -74,6 +74,20 @@ async function run() {
       ok: isAddress(e('OWNER_ADDRESS')),
       detail: e('OWNER_ADDRESS') || 'OWNER_ADDRESS not set',
       next: 'put your phone wallet address in .env as OWNER_ADDRESS',
+    })
+  )
+    return
+  const recovery = e('RECOVERY_ADDRESS')
+  if (
+    !add({
+      name: 'recovery wallet',
+      ok:
+        isAddress(recovery) &&
+        ![e('OWNER_ADDRESS'), ensOwner, doorman, sender].some(
+          (x) => x && isAddressEqual(x as Address, recovery as Address),
+        ),
+      detail: recovery || 'RECOVERY_ADDRESS not set',
+      next: 'put a SEPARATE wallet address you keep offline (e.g. a 2nd account in your phone wallet) in .env as RECOVERY_ADDRESS',
     })
   )
     return
