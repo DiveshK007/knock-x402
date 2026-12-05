@@ -15,3 +15,9 @@ Built with Claude Code (Claude Opus 5.5) following [prompts/knock-spec.md](promp
 - Issue 10 (docs): README.md (rewrite), SECURITY.md, FEEDBACK.md (form summaries), docs/proof.md (placeholder until pnpm proof runs), MANUAL_STEPS.md (submission).
 
 All code and docs in this repo were written by Claude Code from the spec; the human operator does the steps in MANUAL_STEPS.md (wallets, faucets, ENS registration, vault deploy and role setup on the phone, Telegram bot, deploys, video, forms).
+
+## After Issue 10: fork verification, operator tooling, reviews
+
+- Fork-verified build (Claude Code workflow agents + main session): scripts/register-ens.ts, e2e-ens-fork.ts, e2e-vault-fork.ts, e2e-x402-fork.ts, local-facilitator.ts, e2e.ts, e2e-setup-fork.ts; packages/sdk/vault.ts (mintVaultTx, configureVault, fixes).
+- Operator tooling: scripts/keys.ts, dotenv.ts, status.ts, setup-vault.ts, telegram-setup.ts, railway-env.ts, mcp-config.ts; railway.json; MANUAL_STEPS.md rewrite.
+- Two review passes (independent reviewer agents, each finding reproduced before fixing): apps/doorman/{app,approve,index,settlement,db}.ts, packages/sdk/{vault,resolve,swap,knock}.ts, packages/cli, packages/mcp, apps/web/app/*, SECURITY.md, README.md.

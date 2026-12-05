@@ -38,3 +38,11 @@ Notes on sponsor tools and docs: VERIFY results that differed from the spec, bug
 - **Auth.** `POST https://trade-api.gateway.uniswap.org/v1/quote` without `x-api-key` returns `401 Unauthorized` ("Unauthenticated api key or session"), so a dashboard key is required even for testnet quotes.
 - **Flow used.** Native ETH as `tokenIn` (`0x000…0`) with `EXACT_OUTPUT` = the missing token amount: no approval and no Permit2 signature; the quote response's `swapTransaction` is used directly when present, otherwise `/swap` with `{ quote }`.
 - Whether a Base Sepolia ETH→USDC route has liquidity is not known until a keyed quote runs (see MANUAL_STEPS step 11).
+
+## Found while running on forks and in review (2026-12-05/06)
+
+- **Base Sepolia public RPC** (`sepolia.base.org`) caps `eth_getLogs` at 200 blocks; anything that scans logs must page.
+- **x402**: when a payload carries `permit2Authorization`, the facilitator routes on it and never looks at a sibling `authorization`. Resource servers that read payer/amount from the EIP-3009 fields must reject mixed payloads. `@x402/fetch` also adds `Access-Control-Expose-Headers` as a *request* header on the paid retry, so browser clients trigger a CORS preflight that servers must allow.
+- **EIP-3009 / USDC**: `authorizationState(from, nonce) == true` does not mean paid (`cancelAuthorization` sets it too); proof of payment needs the `AuthorizationUsed` event plus the `Transfer`.
+- **Bloxchain**: the deploy-time RECOVERY address can take ownership after the time lock and only recovery can cancel that, so tooling should never default it to a hot key. `hasActionPermission` is the union over a wallet's roles, so a doorman-style key that is also the broadcaster must be checked across all its roles. One signer's second meta-tx in a batch needs `nonce + 1` and a digest we recompute ourselves (`generateUnsignedMetaTransactionForNew` overwrites the nonce with the current one).
+- **ENS Sepolia v2**: the registrar charges a mintable test USDC (0x240b…); the docs list two other test tokens that the chain rejects.
