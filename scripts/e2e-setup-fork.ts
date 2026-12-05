@@ -60,17 +60,21 @@ try {
 
   const page = await (await fetch(API + '/')).text()
   if (!page.includes('Knock vault setup')) throw new Error('page not served')
+  // A stranger cannot set VAULT_ADDRESS with a tx that is not the owner's mint from the official factory.
+  const strangerTx = await rpc<Hex>('eth_sendTransaction', [{ from: owner, to: owner, value: '0x0' }])
+  const stranger = await fetch(API + '/api/minted', { method: 'POST', body: JSON.stringify({ hash: strangerTx }) })
+  if (stranger.ok) throw new Error('setup accepted a non-mint tx as the vault')
   const tx = await api<Record<string, Hex>>('/api/mint', {})
   const hash = await rpc<Hex>('eth_sendTransaction', [tx]) // what the phone wallet does
   const { vault } = await api<{ vault: Hex }>('/api/minted', { hash })
   console.log(`minted ${vault}`)
   if (!readFileSync(envFile, 'utf8').includes(`VAULT_ADDRESS=${vault}`)) throw new Error('VAULT_ADDRESS not written')
 
-  const { typedData } = await api<{ typedData: string[] }>('/api/config/prepare', {})
+  const { token, typedData } = await api<{ token: string; typedData: string[] }>('/api/config/prepare', {})
   console.log(`${typedData.length} payloads to sign`)
   const signatures = []
   for (const td of typedData) signatures.push(await rpc<Hex>('eth_signTypedData_v4', [owner, td])) // phone signs
-  const done = await api<{ txs: string[]; problems: string[] }>('/api/config/submit', { signatures })
+  const done = await api<{ txs: string[]; problems: string[] }>('/api/config/submit', { token, signatures })
   if (done.problems.length) throw new Error(`gaps after configure: ${done.problems.join('; ')}`)
   const again = await api<{ typedData: string[] }>('/api/config/prepare', {})
   if (again.typedData.length) throw new Error('configure is not idempotent: work left after success')

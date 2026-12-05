@@ -8,11 +8,13 @@ import { env } from '@knock/sdk/env'
 import { TIME_LOCK_SEC, mintVaultTx, openVault, type MetaTransaction } from '@knock/sdk/vault'
 import { BasicFactory } from '@bloxchain/sdk'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import {
   createPublicClient,
   getAddress,
   http,
+  isAddressEqual,
   isHex,
   serializeTypedData,
   toHex,
@@ -34,7 +36,7 @@ const token = getAddress(env('USDC_BASE_SEPOLIA'))
 const pc = createPublicClient({ chain, transport: http(rpcUrl) })
 const explorer = chain.blockExplorers.default.url
 let vaultAddress = process.env.VAULT_ADDRESS ? getAddress(process.env.VAULT_ADDRESS) : undefined
-let pending: MetaTransaction[] = []
+let pending: { token: string; unsigned: MetaTransaction[] } = { token: '', unsigned: [] }
 
 const open = (a: Address) => openVault({ address: a, chain, account: doorman, rpcUrl })
 const deployed = async (a?: Address) => !!a && ((await pc.getCode({ address: a })) ?? '0x').length > 2
@@ -64,7 +66,12 @@ async function route(req: IncomingMessage, body: Record<string, unknown>) {
     case 'POST /api/minted': {
       if (!isHex(body.hash)) throw new Error('hash required')
       const receipt = await pc.waitForTransactionReceipt({ hash: body.hash })
-      const factory = new BasicFactory(pc as PublicClient, undefined, receipt.to!, chain)
+      // Only the official factory's mint, sent by the owner, may set VAULT_ADDRESS: a stranger who finds this URL
+      // must not be able to point Knock at a look-alike contract that merely claims owner() == you.
+      const officialFactory = mintVaultTx(chain.id, { owner, doorman: doorman.address, recovery }).to
+      if (!receipt.to || !isAddressEqual(receipt.to, officialFactory) || !isAddressEqual(receipt.from, owner))
+        throw new Error('not a mint from the official BasicFactory sent by the owner')
+      const factory = new BasicFactory(pc as PublicClient, undefined, officialFactory, chain)
       const minted = factory.cloneAddressFromReceipt(receipt)
       if (receipt.status !== 'success' || !minted) throw new Error(`mint failed: ${explorer}/tx/${body.hash}`)
       if (getAddress(await open(minted).guard.owner()) !== owner) throw new Error('minted vault has a different owner')
@@ -76,21 +83,24 @@ async function route(req: IncomingMessage, body: Record<string, unknown>) {
     case 'POST /api/config/prepare': {
       if (!(await deployed(vaultAddress))) throw new Error('deploy the vault first')
       const prepared = await open(vaultAddress!).configureVault(owner, token)
-      pending = prepared.map((p) => p.unsigned)
+      pending = { token: randomUUID(), unsigned: prepared.map((p) => p.unsigned) } // only this caller can submit them
       // serializeTypedData adds the EIP712Domain type and stringifies bigints: what eth_signTypedData_v4 expects.
       return {
+        token: pending.token,
         typedData: prepared.map((p) => serializeTypedData(p.typedData as Parameters<typeof serializeTypedData>[0])),
       }
     }
     case 'POST /api/config/submit': {
       const sigs = body.signatures
-      if (!Array.isArray(sigs) || sigs.length !== pending.length || !sigs.every((s) => isHex(s)))
-        throw new Error(`expected ${pending.length} signatures; prepare again`)
+      if (!pending.token || body.token !== pending.token) throw new Error('prepare again')
+      if (!Array.isArray(sigs) || sigs.length !== pending.unsigned.length || !sigs.every((s) => isHex(s)))
+        throw new Error(`expected ${pending.unsigned.length} signatures; prepare again`)
       const vault = open(vaultAddress!)
       const txs: string[] = []
-      for (const [i, unsigned] of pending.entries())
+      const batch = pending.unsigned
+      pending = { token: '', unsigned: [] } // one attempt per preparation
+      for (const [i, unsigned] of batch.entries())
         txs.push(`${explorer}/tx/${(await vault.submit(unsigned, sigs[i])).hash}`)
-      pending = []
       const left = await problems()
       console.log(left.length ? `configured with gaps:\n- ${left.join('\n- ')}` : 'vault configured: check-vault OK')
       return { txs, problems: left }
@@ -158,10 +168,10 @@ async function run(fn,btn){btn.disabled=true;try{await fn()}catch(e){log(e.messa
 $('#b1').onclick=()=>run(async()=>{const eth=await wallet();const tx=await api('/api/mint',{});log('Confirm the deploy in your wallet…')
 const hash=await eth.request({method:'eth_sendTransaction',params:[tx]});log('Sent <a href="'+info.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>, waiting…')
 const r=await api('/api/minted',{hash});log('Vault deployed: '+r.vault,'ok')},$('#b1'))
-$('#b2').onclick=()=>run(async()=>{const eth=await wallet();log('Preparing (reads your nonce now; signatures expire in 5 minutes)…');const {typedData}=await api('/api/config/prepare',{})
+$('#b2').onclick=()=>run(async()=>{const eth=await wallet();log('Preparing (reads your nonce now; signatures expire in 5 minutes)…');const {token,typedData}=await api('/api/config/prepare',{})
 if(!typedData.length){log('Nothing to configure.','ok');return}const signatures=[]
 for(const [i,td] of typedData.entries()){log('Sign '+(i+1)+' of '+typedData.length+' in your wallet…');signatures.push(await eth.request({method:'eth_signTypedData_v4',params:[account,td]}))}
-log('Submitting with the doorman…');const r=await api('/api/config/submit',{signatures});r.txs.forEach(t=>log('<a href="'+t+'">'+t.slice(-66,-54)+'…</a>'))
+log('Submitting with the doorman…');const r=await api('/api/config/submit',{token,signatures});r.txs.forEach(t=>log('<a href="'+t+'">'+t.slice(-66,-54)+'…</a>'))
 log(r.problems.length?'Gaps left: '+r.problems.join('; '):'Configured. All checks pass.',r.problems.length?'err':'ok')},$('#b2'))
 refresh().catch(e=>log(e.message,'err'))
 </script></body></html>`
