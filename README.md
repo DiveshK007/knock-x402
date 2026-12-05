@@ -47,12 +47,13 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 
 ```mermaid
 flowchart LR
-  A["Agent: CLI, MCP or browser"] -- "1. resolve name" --> ENS[("ENS on Sepolia")]
+  A["Agent: CLI, MCP or browser (may knock as its own ENS name)"] -- "1. resolve name" --> ENS[("ENS on Sepolia")]
+  ENS -. "ENSIP-25 link" .- R[("ERC-8004 agent #11850")]
   A -- "2. POST /knock, gets 402, signs EIP-3009" --> D["Doorman (Express + x402)"]
   D -- "3. verify + settle" --> F["x402 facilitator"]
   F -- "USDC" --> V["Bloxchain vault (Base Sepolia)"]
   D -- "4. executeWithTimeLock: refund vault to payer" --> V
-  D -- "5. notify" --> T["Telegram"]
+  D -- "5. notify (sender's ENS name verified against the payer)" --> T["Telegram"]
   O["Owner phone wallet"] -- "6. EIP-712 signatures" --> D
   D -- "7. broadcast: approve refund, or cancel + release fee to owner" --> V
 ```
