@@ -4,7 +4,7 @@
 
 **Left for you, in order (about 30 minutes):**
 1. **Ignore + Reply (5 min):** open two of the Telegram knock links in Chrome with Phantom (the owner). On one tap **Reply** (sign twice), on another **Ignore** (sign once). Then tell Claude: it runs `pnpm proof`.
-2. **Railway (10 min):** step 6 below, so the doorman stays up without this laptop. Send Claude the Railway domain; it re-points ENS.
+2. **Railway (10 min):** step 6 below, so the doorman stays up without this laptop. Send Claude the Railway domain; it re-points ENS. **Do step 1 first:** today's knocks live in this laptop's doorman database; the Railway doorman starts empty, so their approve links only work while the laptop doorman is the endpoint. After the switch, new knocks go to Railway.
 3. **Optional, Uniswap prize (5 min):** step 9 below.
 4. **Optional:** Claude Desktop via MCP (step 8). `/revoke` the Telegram token in @BotFather and paste the new one into `.env` (the old one appeared in a session log).
 5. **Video (15 min):** follow [docs/DEMO.md](docs/DEMO.md).
