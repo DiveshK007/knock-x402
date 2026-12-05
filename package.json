@@ -12,7 +12,8 @@
     "test": "pnpm -r test",
     "check:literals": "sh scripts/check-literals.sh",
     "replay-test": "tsx scripts/replay-test.ts",
-    "doorman": "pnpm --filter @knock/doorman start"
+    "doorman": "pnpm --filter @knock/doorman start",
+    "check-vault": "tsx scripts/check-vault.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

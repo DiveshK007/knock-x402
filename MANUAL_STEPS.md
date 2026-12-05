@@ -46,3 +46,30 @@ pnpm replay-test                      # pays once, then resends the same signed 
 
 Paste the Basescan payment link into `docs/proof.md`.
 The no-funds checks run any time: `pnpm --filter @knock/doorman test`.
+
+## 5. Deploy and configure the vault in the Bloxchain Platform (Issue 3)
+
+Needs: your **phone wallet** (a regular EOA such as MetaMask or Rainbow mobile, not a smart wallet) holding Base Sepolia ETH (the deploy is ~16M gas), and the doorman address (`DOORMAN_KEY`'s address).
+
+1. Put the phone wallet's public address in `.env` as `OWNER_ADDRESS`.
+2. Open https://bloxchain.app on the phone (or connect the phone wallet via WalletConnect), network **Base Sepolia**.
+3. **Accounts → Deploy account**:
+   - Owner: the phone wallet (connected). Broadcaster: the **doorman address**. Recovery: any other address you control (not the owner).
+   - Time-lock: **1 Day**. Leave Advanced alone. Deploy and confirm.
+4. **On-chain access → Roles → Create role** `DOORMAN`, max wallets 1; **Signers → Add signer**: the doorman address into `DOORMAN`.
+5. **Policies → Actions → `ERC20_TRANSFER` → Manage permissions**:
+   - **Delayed release**: Request = `DOORMAN`; Approve = Owner; Cancel = Owner.
+   - **Signed approval**: Approve = Owner, Cancel = Owner (sign); Execute = Broadcaster.
+   - **One signature**: Request-and-approve = Owner (sign); Execute = Broadcaster.
+   - `DOORMAN` gets **only** Request. Nothing else.
+6. **Policies → Gates → Needs attention**: grant every gate listed for `DOORMAN`, Owner and Broadcaster → **Update gates**.
+7. **Policies → Allowlists → Allowed contracts** for `ERC20_TRANSFER`: add USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e`.
+8. Put the account address in `.env` as `VAULT_ADDRESS`, then:
+
+```sh
+pnpm set-records    # ENS Base Sepolia address record -> the vault (doorman payTo follows ENS)
+pnpm check-vault    # Issue 3 acceptance: must print "OK: ..."; otherwise it lists exactly what is missing
+pnpm cli resolve <yourname>.eth   # vault line now shows the Bloxchain account
+```
+
+Each config change is signed on the phone and submitted by a broadcaster. If the Platform asks for a broadcaster to submit, use its own submit flow with your phone wallet paying gas, or fund the doorman and let it submit.

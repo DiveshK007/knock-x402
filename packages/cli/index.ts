@@ -5,10 +5,6 @@ import { privateKeyToAccount } from 'viem/accounts'
 
 const [cmd, name, ...rest] = process.argv.slice(2)
 
-process.on('uncaughtException', (e: Error & { shortMessage?: string }) => {
-  console.error(`error: ${e.shortMessage ?? e.message}`)
-  process.exit(1)
-})
 
 if (cmd === 'resolve' && name) {
   const c = await resolveKnock(name, process.env.SEPOLIA_RPC_URL) // RPC optional: falls back to viem's public Sepolia RPC

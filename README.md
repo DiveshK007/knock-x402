@@ -11,6 +11,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 | 0 Scaffold | done |
 | 1 ENS records | code done: `pnpm set-records`, `pnpm cli resolve <name>`; waiting on name registration ([MANUAL_STEPS.md](MANUAL_STEPS.md)) |
 | 2 x402 doorman + CLI | code done, no-funds checks pass (`pnpm --filter @knock/doorman test`); paid run waits on a funded sender |
+| 3 Bloxchain vault | `pnpm check-vault` verifies the on-chain policy; deploy and role setup are done by the owner's phone in the Platform |
 
 ## How it resolves
 
