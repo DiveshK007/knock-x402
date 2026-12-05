@@ -129,3 +129,13 @@ vercel deploy --prod
 ```
 
 Set `PUBLIC_BASE_URL` (doorman variables) to the Vercel URL so Telegram links open the approve page. Then send the live link to a classmate: they need only test USDC from https://faucet.circle.com (Base Sepolia) and a browser wallet.
+
+## 10. Claude Desktop knocks via MCP (Issue 8)
+
+```sh
+pnpm mcp:config     # prints the "mcpServers" entry with this machine's absolute paths
+```
+
+Paste it into `~/Library/Application Support/Claude/claude_desktop_config.json` (merge with any existing `mcpServers`), restart Claude Desktop, and ask: *"Knock on <yourname>.eth with the message: hello from Claude"*. It pays from `SENDER_KEY` (read from the repo `.env`); set `MCP_MAX_PRICE` to cap what an agent may spend per knock. Phone should buzz; approve with Ignore/Reply.
+
+Fresh-machine check: clone, `pnpm install`, copy only `SENDER_KEY` (and RPCs) into `.env`, run `pnpm cli resolve <yourname>.eth` and the MCP entry above.

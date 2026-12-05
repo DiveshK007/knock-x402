@@ -16,6 +16,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 | 5 Rejected action | `pnpm negative-test`: the doorman signs and broadcasts a transfer of vault USDC to itself; it is mined and reverts (no signing step on its role), balance unchanged |
 | 6 Owner phone approval | `/approve/<id>`: Ignore = owner-signed approval of the queued refund; Reply = owner-signed cancel + one-signature release to the owner. The doorman prepares the payloads, the phone signs EIP-712 typed data, the doorman verifies and broadcasts |
 | 7 Web knock form + feed | `pnpm web`: knock any name (`?name=`), browser wallet signs the x402 payment, public feed with tx links (text only if replied and opted in), faucet links. Deploy steps in MANUAL_STEPS |
+| 8 MCP server | `packages/mcp`: stdio tool `knock({ name, message })` via the SDK; `pnpm mcp:config` prints the Claude Desktop entry; stdio round-trip test passes |
 
 ## How it resolves
 
@@ -34,3 +35,20 @@ A client only knows a name. `resolveKnock(name)` ([packages/sdk/resolve.ts](pack
 2. The doorman ([apps/doorman](apps/doorman)) answers `402` with requirements built from its *own* ENS records, read at boot: network `eip155:<chainId>`, asset, amount = `knock.price`, payTo = the vault address.
 3. The client signs an EIP-3009 `transferWithAuthorization` only if those terms equal the ENS records ([packages/sdk/knock.ts](packages/sdk/knock.ts)), and retries.
 4. The public facilitator (`https://x402.org/facilitator`) verifies; the doorman stores the knock keyed by the authorization nonce (UNIQUE, so a replayed payment gets 409 and is never settled twice); the facilitator settles; the response carries the Base Sepolia tx.
+
+## Use it from Claude Desktop (MCP)
+
+Run `pnpm mcp:config` and paste the output into `claude_desktop_config.json`. It looks like:
+
+```json
+{
+  "mcpServers": {
+    "knock": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/knock-x402/node_modules/tsx/dist/cli.mjs", "/absolute/path/to/knock-x402/packages/mcp/index.ts"]
+    }
+  }
+}
+```
+
+The tool is `knock({ name, message })`. It reads everything else from ENS and pays from `SENDER_KEY` in the repo `.env`; `MCP_MAX_PRICE` caps the price an agent may pay.
