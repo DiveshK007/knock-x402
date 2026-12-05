@@ -1,3 +1,45 @@
 # Security
 
-To be written in Issue 10.
+Testnet hackathon project. This is the threat model the code is built around, and where it stops.
+
+## Keys
+
+| Key | Lives in | Can do | Cannot do |
+|---|---|---|---|
+| Owner (vault `OWNER_ROLE`) | the owner's phone wallet only | sign approve / cancel of a refund, sign a One-signature release, configure the vault | anything without the phone |
+| Doorman (`DOORMAN_KEY`, broadcaster + `DOORMAN` role) | doorman host env | request a time-locked transfer; broadcast owner-signed payloads; pay gas | approve, cancel or sign any transfer (no such step on its role; `pnpm check-vault` checks it, `pnpm negative-test` proves it on chain) |
+| ENS owner (`ENS_OWNER_KEY`) | the operator's `.env`, scripts only | set the name's records | touch the vault |
+| Sender (`SENDER_KEY`) | CLI/MCP `.env` | sign x402 payments up to the ENS price | pay terms that differ from ENS (client refuses) |
+
+Keys are read from `.env` (gitignored) or host env vars, never logged, never in the web bundle (only `NEXT_PUBLIC_*` values reach the browser; `next.config.ts` imports nothing else from the root `.env`).
+
+## Payments (x402)
+
+- The payer signs only if the 402 terms (network, asset, amount, payTo) equal the name's ENS records ([packages/sdk/knock.ts](packages/sdk/knock.ts)), so a malicious endpoint cannot raise the price or redirect funds.
+- The request body is validated before the paywall, so an invalid knock is never charged.
+- One payment buys one knock: the EIP-3009 nonce is a UNIQUE column; a replay gets `409` from the handler, which makes the middleware cancel settlement. Settled authorizations are also rejected by the facilitator.
+- A failed settlement deletes the unpaid row and the client receives `402`.
+
+## Vault decisions (Bloxchain)
+
+- Refunds are queued behind a 1-day time lock and can only go out through an owner decision.
+- Owner meta-transactions are built by the contract (`generateUnsignedMetaTransactionFor*`), signed as EIP-712 typed data on the phone, and verified against the contract digest (`createSignedMetaTransactionWithSignature`) before the doorman broadcasts. The contract re-checks signer, permission, nonce and the 5-minute deadline.
+- Prepared payloads are held server-side; the browser sends back only signatures, so it cannot swap in a different payload.
+- The allowlist pins the token contract, not the recipient (Bloxchain allowlists are per selector/target). **The wallet's typed-data prompt is the source of truth for what is signed**; the approve page's decoded view comes from the doorman and is a convenience.
+- The approve page and `GET /knocks/:id` are protected only by the unguessable knock id (UUID) sent to the owner's Telegram. Anyone with the link can read that knock's message; only the owner's wallet can decide it.
+
+## Public surface
+
+- `GET /knocks` (feed) shows addresses, amounts, statuses and tx links; message and reply text only when the knock was replied to and the sender opted in (`public: true`). Covered by a test.
+- CORS is `*` without credentials: there are no cookies or sessions to steal.
+- Reply text is stored and shown (if opted in); it is never sent to the sender's `replyTo`, so the doorman makes no requests to user-supplied URLs.
+- The MCP tool lets an agent spend `SENDER_KEY`'s funds. Claude Desktop asks before each tool call; `MCP_MAX_PRICE` caps the price per knock.
+- The Uniswap API key is server-side only (CLI, MCP, scripts).
+
+## Known gaps
+
+- A compromised doorman can file time-locked transfer requests to any recipient and spam them; none can execute without the owner, and the owner sees the recipient in the wallet prompt. It can also lie in the approve page's decoded view (see above).
+- SQLite on one host; no backups, no rate limiting.
+- Not audited. Bloxchain's own audit status: https://docs.bloxchain.app/security/audit-status.md
+
+Report issues by opening a GitHub issue on this repo.

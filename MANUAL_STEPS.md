@@ -152,3 +152,11 @@ pnpm proof            # adds it to docs/proof.md
 
 With the key set, `pnpm cli send` and the MCP tool also top up automatically when the sender's USDC is short.
 **Go/no-go (spec):** if no real swap tx by the deadline (e.g. the API finds no Base Sepolia route), remove `UNISWAP_API_KEY`, leave `swap.ts` unused, and submit ENS + ParticleCS only. Note the outcome in FEEDBACK.md and BLOCKERS.md.
+
+## 12. Submit (Issue 10)
+
+1. `pnpm proof` one last time; check every link in docs/proof.md opens.
+2. Put the live web URL and the ENS app link (`https://sepolia.app.ens.domains/<yourname>.eth`) at the top of README.md (replace "added after deploy").
+3. Record the demo (script in prompts/knock-spec.md, 2–4 min, real voice, 720p+, no speed-up).
+4. Submit both feedback forms, using the notes in FEEDBACK.md: Bloxchain https://forms.gle/DKkTisEkeEeh7nay7 and (if Uniswap is a go) https://developers.uniswap.org/hackathon-feedback. Note the dates you submitted them in FEEDBACK.md.
+5. ETHGlobal: public repo, live link, video, prizes ENS + ParticleCS (+ Uniswap if go), Finalist option on. Deadline 19:30 IST.

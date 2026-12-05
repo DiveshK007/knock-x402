@@ -1,6 +1,17 @@
 # Feedback
 
-Notes on sponsor tools and docs (VERIFY results that differed from the spec, bugs, friction).
+Notes on sponsor tools and docs: VERIFY results that differed from the spec, bugs, friction. These are the notes for the Bloxchain and Uniswap feedback forms (forms are submitted by the team: see MANUAL_STEPS step 12; record the submission date here).
+
+## For the Bloxchain form (summary)
+
+- Worked well: `flowReadiness()` answers "is this flow open?" in one call and names every gap; `txIdFromReceipt` and `waitForTransactionAndAssertInner` make outcomes explicit; the official address catalog in `@bloxchain/contracts` removed every hard-coded address; `simulationMode: 'skip'` made it possible to put a real revert on chain for the demo.
+- Friction: the guard-controller page shows `extractTxIdFromReceipt` (not exported in 2.0.2) and omits `approveTimeLockExecutionWithMetaTx` / `cancelTimeLockExecutionWithMetaTx`; the meta-transactions page recommends `signMessage({ raw })`, which contradicts SDK core patterns (EIP-191 prefix breaks recovery); two meta-txs from one signer need the integrator to set `nonce + 1` by hand.
+- Wish: a helper that returns EIP-712 typed data for a remote signer and accepts the signature back, since that is the natural phone-approval flow.
+
+## For the Uniswap form (summary)
+
+- Testnet support through the API on Base Sepolia is clearly documented; the OpenAPI spec at `/v1/api.json` made the request/response shapes easy to check.
+- A key is required even for testnet quotes; outcome of the keyed Base Sepolia quote: see Issue 9 notes below once run.
 
 ## VERIFY results (Issue 1–2), checked 2026-12-05
 

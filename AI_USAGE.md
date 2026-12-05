@@ -12,3 +12,6 @@ Built with Claude Code (Claude Opus 5.5) following [prompts/knock-spec.md](promp
 - Issue 7 (web form + feed + deploy prep): apps/web/app/page.tsx; package.json (packageManager, web script); MANUAL_STEPS.md, README.md.
 - Issue 8 (MCP): packages/mcp/index.ts, mcp.test.ts; scripts/mcp-config.ts; .env.example, MANUAL_STEPS.md, README.md.
 - Issue 9 (Uniswap spike): packages/sdk/swap.ts; packages/cli/index.ts, packages/mcp/index.ts (top-up); scripts/swap-test.ts, scripts/proof.ts; .env.example, FEEDBACK.md, MANUAL_STEPS.md, README.md.
+- Issue 10 (docs): README.md (rewrite), SECURITY.md, FEEDBACK.md (form summaries), docs/proof.md (placeholder until pnpm proof runs), MANUAL_STEPS.md (submission).
+
+All code and docs in this repo were written by Claude Code from the spec; the human operator does the steps in MANUAL_STEPS.md (wallets, faucets, ENS registration, vault deploy and role setup on the phone, Telegram bot, deploys, video, forms).
