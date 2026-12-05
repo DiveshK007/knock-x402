@@ -1,4 +1,4 @@
-import { chainById, resolveKnock, txUrl } from '@knock/sdk'
+import { chainById, ensClient, resolveKnock, senderIdentity, txUrl } from '@knock/sdk'
 import { env } from '@knock/sdk/env'
 import { openVault } from '@knock/sdk/vault'
 import {
@@ -58,6 +58,8 @@ const setDelivered = db.prepare(
   `UPDATE knocks SET refundTxId = ?, refundRequestTx = ?, releaseTime = ?, status = 'DELIVERED' WHERE id = ?`,
 )
 const setNotified = db.prepare(`UPDATE knocks SET notifiedAt = ? WHERE id = ?`)
+const setSenderEns = db.prepare(`UPDATE knocks SET senderEns = ? WHERE id = ?`)
+const ens = ensClient(process.env.SEPOLIA_RPC_URL)
 const usdc = (amount: string) => `${formatUnits(BigInt(amount), decimals)} ${symbol}`
 const delivering = new Set<string>()
 
@@ -79,10 +81,15 @@ async function deliver(k0: Knock) {
       k = getKnock.get(k.id)!
     }
     if (k.notifiedAt) return
+    // ENS as the sender's identity: shown as verified only if it resolves to the wallet that paid.
+    const who = await senderIdentity(ens, k.claimedFrom, k.sender as Address).catch(() => null)
+    if (who) setSenderEns.run(who.name, k.id)
     const refundLine = k.refundTxId
       ? `Refund queued, approvable in ${untilText(k.releaseTime!)}.\n${txUrl(config.chainId, k.refundRequestTx!)}`
       : 'No vault yet (payTo is a plain wallet): refund not queued.'
-    const from = k.fromName ? `${k.fromName} (${k.claimedFrom})` : k.claimedFrom
+    const from = who
+      ? `${who.name} ✓ verified (${who.how})${k.fromName ? `, "${k.fromName}"` : ''}`
+      : `${k.fromName ? `${k.fromName} / ` : ''}${k.claimedFrom} (not ENS-verified)`
     await notify(
       `New knock: ${usdc(k.amount)}\nFrom: ${from}\nPayer: ${k.sender}\n\n${k.message}\n\n${refundLine}`,
       `${publicBase}/approve/${k.id}`,

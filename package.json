@@ -31,7 +31,9 @@
     "e2e:x402": "tsx scripts/e2e-x402-fork.ts",
     "e2e:setup": "tsx scripts/e2e-setup-fork.ts",
     "facilitator": "tsx scripts/local-facilitator.ts",
-    "mcp:knock": "pnpm --filter @knock/mcp exec tsx client.ts"
+    "mcp:knock": "pnpm --filter @knock/mcp exec tsx client.ts",
+    "register-agent": "tsx scripts/register-agent.ts",
+    "name-agent": "tsx scripts/name-agent.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

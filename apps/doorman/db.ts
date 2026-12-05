@@ -19,6 +19,7 @@ export type Knock = {
   actionTxs: string | null // JSON array of tx hashes from the owner's Ignore/Reply
   releaseTx: string | null // the Reply's release broadcast, so a retry can see whether it already landed
   notifiedAt: number | null // when Telegram was told (null = retry)
+  senderEns: string | null // ENS name verified against the payer (claimed name that resolves to it, or its primary name)
   reply: string | null
   public: number // 1 = sender allows message (and reply) on the public feed once replied
   createdAt: number
@@ -44,10 +45,19 @@ export function openDb(path: string) {
     actionTxs TEXT,
     releaseTx TEXT,
     notifiedAt INTEGER,
+    senderEns TEXT,
     reply TEXT,
     public INTEGER NOT NULL DEFAULT 0,
     createdAt INTEGER NOT NULL
   )`)
+  // Columns added after the first live deploys: add them to older databases in place.
+  const have = new Set((db.prepare('PRAGMA table_info(knocks)').all() as { name: string }[]).map((c) => c.name))
+  for (const [col, type] of [
+    ['releaseTx', 'TEXT'],
+    ['notifiedAt', 'INTEGER'],
+    ['senderEns', 'TEXT'],
+  ])
+    if (!have.has(col)) db.exec(`ALTER TABLE knocks ADD COLUMN ${col} ${type}`)
   return db
 }
 export type Db = ReturnType<typeof openDb>
