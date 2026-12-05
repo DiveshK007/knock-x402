@@ -15,6 +15,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 | 4 Vault + delayed refund + Telegram | doorman files `executeWithTimeLock` (vault → payer) after settlement, stores the ledger txId, notifies Telegram; `pnpm proof` writes [docs/proof.md](docs/proof.md) from live data |
 | 5 Rejected action | `pnpm negative-test`: the doorman signs and broadcasts a transfer of vault USDC to itself; it is mined and reverts (no signing step on its role), balance unchanged |
 | 6 Owner phone approval | `/approve/<id>`: Ignore = owner-signed approval of the queued refund; Reply = owner-signed cancel + one-signature release to the owner. The doorman prepares the payloads, the phone signs EIP-712 typed data, the doorman verifies and broadcasts |
+| 7 Web knock form + feed | `pnpm web`: knock any name (`?name=`), browser wallet signs the x402 payment, public feed with tx links (text only if replied and opted in), faucet links. Deploy steps in MANUAL_STEPS |
 
 ## How it resolves
 

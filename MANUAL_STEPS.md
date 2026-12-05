@@ -109,3 +109,23 @@ Needs: a DELIVERED knock (step 6), the web app reachable from the phone (deploy 
 3. On a second knock: type a reply → **Reply** → 2 signatures (cancel refund, release fee to you) → status REPLIED.
 4. Expired signature check: tap **Ignore** or **Reply**, wait more than 5 minutes before signing in the wallet, then sign. The broadcast is refused by the contract (deadline passed) and the page shows the error. Tap again to get fresh payloads.
 5. `pnpm proof` to record the owner action txs.
+
+## 9. Deploy doorman and web, then test with a classmate (Issue 7)
+
+**Doorman (Railway; Render works the same way)** — new project from this GitHub repo:
+- Build command: `pnpm install --frozen-lockfile` · Start command: `pnpm --filter @knock/doorman start`
+- Add a **volume** mounted at `/data` and set `DB_PATH=/data/knock.sqlite` (otherwise knocks vanish on redeploy).
+- Variables: `ENS_NAME`, `DOORMAN_KEY`, `VAULT_ADDRESS`, `FACILITATOR_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `PUBLIC_BASE_URL` (the Vercel URL below), `SEPOLIA_RPC_URL`, `BASE_SEPOLIA_RPC_URL`. Railway sets `PORT`.
+- Copy the public doorman URL into `.env` as `PUBLIC_DOORMAN_URL`, then `pnpm set-records` so ENS points agents at it. Check: `pnpm cli resolve <yourname>.eth` shows the new endpoint.
+
+**Web (Vercel)**:
+
+```sh
+cd apps/web
+vercel link                                   # create the project; root directory: apps/web
+vercel env add NEXT_PUBLIC_KNOCK_NAME production   # <yourname>.eth
+vercel env add NEXT_PUBLIC_SEPOLIA_RPC_URL production   # optional
+vercel deploy --prod
+```
+
+Set `PUBLIC_BASE_URL` (doorman variables) to the Vercel URL so Telegram links open the approve page. Then send the live link to a classmate: they need only test USDC from https://faucet.circle.com (Base Sepolia) and a browser wallet.
