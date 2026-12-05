@@ -149,7 +149,7 @@ Details in [SECURITY.md](SECURITY.md).
 
 - Testnets only (Sepolia for ENS, Base Sepolia for payments and the vault); payers in the demo are classmates.
 - The doorman is a single trusted service with a hot key and a SQLite file; if it is down, knocks cannot be paid or decided (funds stay safe in the vault).
-- The approve page uses the wallet the browser injects (open it in the wallet app's browser); WalletConnect is not wired.
+- The approve page uses the wallet the browser injects (Phantom preferred). The Telegram notice has an "Open in Phantom" button that opens it inside Phantom on the phone; WalletConnect is not wired, and MetaMask mobile's in-app browser rejected our transactions in testing.
 - Reply's release is built against the current `txCounter`; a refund request landing between preparing and submitting invalidates it. The owner taps Reply again: the page reads the refund's on-chain state and offers only what is left (release only, if the cancel already landed).
 - Silent knocks are not auto-refunded: after the 1-day lock, the owner still approves (or ignores) them.
 - The Uniswap top-up depends on a Base Sepolia ETH/USDC route existing for the API; see MANUAL_STEPS step 11.

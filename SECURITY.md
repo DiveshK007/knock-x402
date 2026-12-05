@@ -32,6 +32,11 @@ Keys are read from `.env` (gitignored) or host env vars, never logged (error log
 - The allowlist pins the token contract, not the recipient (Bloxchain allowlists are per selector/target). **The wallet's typed-data prompt is the source of truth for what is signed**; the approve page's decoded view comes from the doorman and is a convenience.
 - The approve page and `GET /knocks/:id` are protected only by the unguessable knock id (UUID) sent to the owner's Telegram (and returned to the sender who paid). The public feed and docs/proof.md never contain knock ids. Anyone with the link can read that knock's message; only the owner's wallet can decide it.
 
+## Identity
+
+- A sender's ENS name is shown as verified only if it resolves (on Sepolia, via the Universal Resolver) to the address that signed the payment; otherwise the payer's primary name is used, or nothing. The lookup is capped at 8 s so it never delays the owner's notice. Unverified `from` text is labelled as such.
+- The ERC-8004 agent card (`/.well-known/agent-registration.json`) is generated from ENS on each request and lists the agent's registry entry only when the name's ENSIP-25 record confirms it.
+
 ## Public surface
 
 - `GET /knocks` (feed) shows addresses, amounts, statuses and tx links; message and reply text only when the knock was replied to and the sender opted in (`public: true`). Covered by a test.
