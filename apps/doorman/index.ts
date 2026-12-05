@@ -77,6 +77,7 @@ const app = createApp({
   tokenDomain: { name: tokenName, version: tokenVersion },
   facilitatorUrl: env('FACILITATOR_URL'),
   db,
+  vault,
   onPaid: deliver,
 })
 const port = Number(process.env.PORT || 4021)

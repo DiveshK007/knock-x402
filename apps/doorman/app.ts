@@ -8,7 +8,9 @@ import { paymentMiddleware, x402ResourceServer } from '@x402/express'
 import express, { type RequestHandler } from 'express'
 import { randomUUID } from 'node:crypto'
 import { getAddress, type Address } from 'viem'
+import { mountApprove } from './approve'
 import type { Db, Knock } from './db'
+import type { Vault } from '@knock/sdk/vault'
 
 export type DoormanOptions = {
   config: KnockConfig // resolved from the doorman's own ENS name at boot
@@ -16,6 +18,7 @@ export type DoormanOptions = {
   tokenDomain: { name: string; version: string } // EIP-712 domain of the token, read from chain
   facilitatorUrl: string
   db: Db
+  vault?: Vault // Issue 3+: the Bloxchain account; without it, knocks are paid but nothing is refundable
   onPaid?: (k: Knock) => Promise<void> // Issue 4: vault refund request + Telegram
 }
 
@@ -130,6 +133,7 @@ export function createApp(o: DoormanOptions) {
       })),
     )
   })
+  mountApprove(app, { db, vault: o.vault, config })
   app.get('/health', (_req, res) => void res.json({ ok: true, endpoint: config.endpoint }))
   return app
 }

@@ -1,0 +1,67 @@
+'use client'
+import { chainById, resolveKnock, type KnockConfig } from '@knock/sdk'
+import type { ClientEvmSigner } from '@x402/evm'
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  erc20Abi,
+  formatUnits,
+  getAddress,
+  http,
+  type Account,
+  type Chain,
+  type EIP1193Provider,
+  type WalletClient,
+} from 'viem'
+
+// The only input: a name. Endpoint, price, chain, token and vault are read live from ENS.
+export const defaultName = process.env.NEXT_PUBLIC_KNOCK_NAME ?? ''
+const sepoliaRpc = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || undefined
+
+export type Resolved = KnockConfig & { name: string; api: string; chain: Chain; decimals: number; symbol: string }
+
+export async function load(name: string): Promise<Resolved> {
+  const c = await resolveKnock(name, sepoliaRpc)
+  const chain = chainById(c.chainId)
+  if (!chain) throw new Error(`${name} asks for payment on chain ${c.chainId}, which this page does not know`)
+  const pc = createPublicClient({ chain, transport: http() })
+  const [decimals, symbol] = await Promise.all([
+    pc.readContract({ address: c.token, abi: erc20Abi, functionName: 'decimals' }),
+    pc.readContract({ address: c.token, abi: erc20Abi, functionName: 'symbol' }),
+  ])
+  // The doorman API lives next to its x402 endpoint (agent-endpoint[x402] = <doorman>/knock).
+  return { ...c, name, api: c.endpoint.replace(/\/knock\/?$/, ''), chain, decimals, symbol }
+}
+
+export const fmt = (r: Resolved, amount: bigint | string) => `${formatUnits(BigInt(amount), r.decimals)} ${r.symbol}`
+export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`
+export const explorerTx = (r: Resolved, hash: string) => `${r.chain.blockExplorers?.default.url}/tx/${hash}`
+export const explorerAddress = (r: Resolved, a: string) => `${r.chain.blockExplorers?.default.url}/address/${a}`
+
+export type Wallet = WalletClient & { account: Account }
+
+export async function connectWallet(chain: Chain): Promise<Wallet> {
+  const eth = (window as { ethereum?: EIP1193Provider }).ethereum
+  if (!eth)
+    throw new Error(
+      "No wallet found. Open this page in your wallet app's browser (MetaMask, Rainbow, Coinbase Wallet).",
+    )
+  const [address] = await eth.request({ method: 'eth_requestAccounts' })
+  const wallet = createWalletClient({ account: getAddress(address), chain, transport: custom(eth) }) as Wallet
+  if ((await wallet.getChainId()) !== chain.id) {
+    try {
+      await wallet.switchChain({ id: chain.id })
+    } catch {
+      await wallet.addChain({ chain })
+      await wallet.switchChain({ id: chain.id })
+    }
+  }
+  return wallet
+}
+
+// x402 signs an EIP-3009 authorization as EIP-712 typed data; the wallet shows it before signing.
+export const x402Signer = (w: Wallet): ClientEvmSigner => ({
+  address: w.account.address,
+  signTypedData: (m) => w.signTypedData({ account: w.account, ...m } as Parameters<Wallet['signTypedData']>[0]),
+})

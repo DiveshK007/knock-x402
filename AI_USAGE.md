@@ -8,3 +8,4 @@ Built with Claude Code (Claude Opus 5.5) following [prompts/knock-spec.md](promp
 - Issue 3 (Bloxchain vault): packages/sdk/vault.ts, packages/sdk/env.ts (one-line errors); scripts/check-vault.ts; .env.example, MANUAL_STEPS.md, FEEDBACK.md, README.md.
 - Issue 4 (refund request + Telegram): apps/doorman/{index,notify,notify.test,db,app,doorman.test}.ts; packages/sdk/vault.ts (serialized writes); scripts/proof.ts; .env.example, MANUAL_STEPS.md, README.md.
 - Issue 5 (rejected action): scripts/negative-test.ts; MANUAL_STEPS.md, README.md.
+- Issue 6 (owner approval): apps/doorman/approve.ts, app.ts, index.ts, doorman.test.ts; packages/sdk/json.ts, json.test.ts; apps/web (next.config.ts, tsconfig.json, app/layout.tsx, app/lib.ts, app/globals.css, app/approve/[id]/page.tsx); .env.example, MANUAL_STEPS.md, README.md.

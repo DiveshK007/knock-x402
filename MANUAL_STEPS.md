@@ -99,3 +99,13 @@ pnpm proof           # adds the reverted tx to docs/proof.md
 ```
 
 Expected: `reverted: https://sepolia.basescan.org/tx/0x… (NoPermission)` and an unchanged vault balance. Paste the hash into README "Proof" if you want it above the fold (it is already in docs/proof.md).
+
+## 8. Approve from your phone (Issue 6)
+
+Needs: a DELIVERED knock (step 6), the web app reachable from the phone (deploy in step 9, or run `pnpm --filter @knock/web dev` and use your LAN IP), `NEXT_PUBLIC_KNOCK_NAME=<yourname>.eth`.
+
+1. Tap the link in the Telegram message, or open `<PUBLIC_BASE_URL>/approve/<id>` **inside your wallet app's browser** (MetaMask / Rainbow / Coinbase Wallet → Browser). The page uses the wallet the browser injects; WalletConnect is not wired.
+2. **Ignore** → 1 signature → the refund executes now (signed path is not time-locked). Check the sender's USDC went up.
+3. On a second knock: type a reply → **Reply** → 2 signatures (cancel refund, release fee to you) → status REPLIED.
+4. Expired signature check: tap **Ignore** or **Reply**, wait more than 5 minutes before signing in the wallet, then sign. The broadcast is refused by the contract (deadline passed) and the page shows the error. Tap again to get fresh payloads.
+5. `pnpm proof` to record the owner action txs.

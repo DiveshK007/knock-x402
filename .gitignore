@@ -8,3 +8,4 @@ dist/
 *.sqlite-journal
 *.tsbuildinfo
 .DS_Store
+next-env.d.ts

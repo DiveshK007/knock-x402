@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-paper: #f5f0e6;
+  --color-ink: #1c1915;
+  --color-door: #a3341f;
+  --color-muted: #6b6359;
+  --font-display: ui-serif, Georgia, 'Times New Roman', serif;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}

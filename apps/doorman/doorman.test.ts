@@ -105,3 +105,20 @@ test('browsers may send the payment header and read the x402 response headers', 
   assert.match(res.headers.get('access-control-allow-headers')!, /payment-signature/)
   assert.match(res.headers.get('access-control-expose-headers')!, /payment-response/)
 })
+
+test('approve API: details for a delivered knock, guard rails without a vault or a preparation', async () => {
+  db.prepare(
+    `INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, status, refundTxId, createdAt)
+    VALUES ('a-1', ?, 'a', 'hello owner', '100', 'na1', 'DELIVERED', '7', 1), ('a-2', ?, 'a', 'x', '1', 'na2', 'VERIFIED', null, 2)`,
+  ).run(vault, vault)
+  const base = url.replace('/knock', '/knocks')
+  const k = await (await fetch(`${base}/a-1`)).json()
+  assert.equal(k.message, 'hello owner')
+  assert.equal(k.paymentNonce, undefined)
+  assert.equal((await fetch(`${base}/a-2`)).status, 404, 'unsettled knocks do not exist yet')
+  const postJson = (path: string, body: unknown) =>
+    fetch(`${base}/${path}`, { method: 'POST', body: JSON.stringify(body) })
+  assert.equal((await postJson('a-1/prepare', { action: 'ignore', owner: vault })).status, 503)
+  assert.equal((await postJson('a-1/submit', { action: 'ignore', signatures: ['0x00'] })).status, 409)
+  db.exec(`DELETE FROM knocks WHERE id LIKE 'a-%'`)
+})
