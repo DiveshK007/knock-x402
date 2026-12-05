@@ -47,16 +47,19 @@ export async function connectWallet(chain: Chain): Promise<Wallet> {
     throw new Error(
       "No wallet found. Open this page in your wallet app's browser (MetaMask, Rainbow, Coinbase Wallet).",
     )
-  const [address] = await eth.request({ method: 'eth_requestAccounts' })
-  const wallet = createWalletClient({ account: getAddress(address), chain, transport: custom(eth) }) as Wallet
-  if ((await wallet.getChainId()) !== chain.id) {
+  await eth.request({ method: 'eth_requestAccounts' })
+  const probe = createWalletClient({ chain, transport: custom(eth) })
+  if ((await probe.getChainId()) !== chain.id) {
     try {
-      await wallet.switchChain({ id: chain.id })
+      await probe.switchChain({ id: chain.id })
     } catch {
-      await wallet.addChain({ chain })
-      await wallet.switchChain({ id: chain.id })
+      await probe.addChain({ chain })
+      await probe.switchChain({ id: chain.id })
     }
   }
+  // Ask again AFTER the switch: newer wallets permit accounts per network, and signing must use an address they gave.
+  const [address] = await eth.request({ method: 'eth_requestAccounts' })
+  const wallet = createWalletClient({ account: getAddress(address), chain, transport: custom(eth) }) as Wallet
   return wallet
 }
 

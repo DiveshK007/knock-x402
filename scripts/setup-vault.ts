@@ -166,9 +166,11 @@ const $=s=>document.querySelector(s),log=(t,c='')=>{const p=document.createEleme
 const api=async(p,b)=>{const r=await fetch(p,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
 let info,account
 async function wallet(){const eth=window.ethereum;if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+await eth.request({method:'eth_requestAccounts'})
+try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.chainId}]})}catch(e){await eth.request({method:'wallet_addEthereumChain',params:[{chainId:info.chainId,chainName:info.chainName,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]})}
+// Ask again AFTER the switch: newer wallets permit accounts per network, and "from" must be an address they gave us.
 ;[account]=await eth.request({method:'eth_requestAccounts'})
-if(account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner)
-try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.chainId}]})}catch{await eth.request({method:'wallet_addEthereumChain',params:[{chainId:info.chainId,chainName:info.chainName,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]})}
+if(!account||account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner+': switch to that account in your wallet')
 return eth}
 async function refresh(){info=await api('/api/info');$('#owner').textContent=info.owner;$('#doorman').textContent=info.doorman;$('#net').textContent=info.chainName
 $('#b1').disabled=!!info.vault;$('#b2').disabled=!info.vault||(info.problems&&!info.problems.length)
@@ -176,7 +178,7 @@ if(info.vault)log('Vault: <a href="'+info.explorer+'/address/'+info.vault+'">'+i
 if(info.problems&&!info.problems.length)log('Configured. All checks pass. You can close this page.','ok')}
 async function run(fn,btn){btn.disabled=true;try{await fn()}catch(e){log(e.message,'err')}finally{await refresh().catch(()=>{})}}
 $('#b1').onclick=()=>run(async()=>{const eth=await wallet();const tx=await api('/api/mint',{});log('Confirm the deploy in your wallet…')
-const hash=await eth.request({method:'eth_sendTransaction',params:[tx]});log('Sent <a href="'+info.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>, waiting…')
+const hash=await eth.request({method:'eth_sendTransaction',params:[{...tx,from:account}]});log('Sent <a href="'+info.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>, waiting…')
 const r=await api('/api/minted',{hash});log('Vault deployed: '+r.vault,'ok')},$('#b1'))
 $('#b2').onclick=()=>run(async()=>{const eth=await wallet();log('Preparing (reads your nonce now; signatures expire in 5 minutes)…');const {token,typedData}=await api('/api/config/prepare',{})
 if(!typedData.length){log('Nothing to configure.','ok');return}const signatures=[]

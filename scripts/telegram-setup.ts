@@ -19,11 +19,11 @@ const call = async <T>(method: string, body: object = {}): Promise<T> => {
 const me = await call<{ username: string }>('getMe')
 console.log(`bot @${me.username} is valid. Open https://t.me/${me.username} and send it any message (e.g. /start)…`)
 let chatId: number | undefined
-for (let i = 0; i < 60 && !chatId; i++) {
+for (let i = 0; i < 300 && !chatId; i++) {
   const updates = await call<{ message?: { chat: { id: number } } }[]>('getUpdates', { timeout: 2 })
   chatId = updates.filter((u) => u.message).at(-1)?.message?.chat.id
 }
-if (!chatId) throw new Error('no message received in 2 minutes: send your bot a message and run this again')
+if (!chatId) throw new Error('no message received in 10 minutes: send your bot a message and run this again')
 setEnvValue('TELEGRAM_CHAT_ID', String(chatId))
 await call('sendMessage', { chat_id: chatId, text: 'Knock is connected. New knocks will arrive here.' })
 console.log(`TELEGRAM_CHAT_ID=${chatId} written to .env; test message sent.`)
