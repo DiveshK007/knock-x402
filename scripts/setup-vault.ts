@@ -178,7 +178,7 @@ background:#a3341f;color:#f5f0e6;font-size:1rem}button:disabled{opacity:.4}code{
 const $=s=>document.querySelector(s),log=(t,c='')=>{const p=document.createElement('p');p.className=c;p.innerHTML=t;$('#log').append(p)}
 const api=async(p,b)=>{const r=await fetch(p,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
 let info,account
-async function wallet(){const eth=window.ethereum||(window.phantom&&window.phantom.ethereum);if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+async function wallet(){const eth=(window.phantom&&window.phantom.ethereum)||window.ethereum;if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
 await eth.request({method:'eth_requestAccounts'})
 try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.chainId}]})}catch(e){await eth.request({method:'wallet_addEthereumChain',params:[{chainId:info.chainId,chainName:info.chainName,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]})}
 // Ask again AFTER the switch: newer wallets permit accounts per network, and "from" must be an address they gave us.
@@ -190,7 +190,7 @@ $('#b0').hidden=!info.needsGas;$('#b1').disabled=!!info.vault||info.needsGas;$('
 if(info.vault)log('Vault: <a href="'+info.explorer+'/address/'+info.vault+'">'+info.vault+'</a>','ok')
 if(info.problems&&!info.problems.length)log('Configured. All checks pass. You can close this page.','ok')}
 async function run(fn,btn){btn.disabled=true;try{await fn()}catch(e){log(e.message,'err')}finally{await refresh().catch(()=>{})}}
-$('#b0').onclick=()=>run(async()=>{const eth=window.ethereum||(window.phantom&&window.phantom.ethereum);if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+$('#b0').onclick=()=>run(async()=>{const eth=(window.phantom&&window.phantom.ethereum)||window.ethereum;if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
 await eth.request({method:'eth_requestAccounts'});await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.l1.chainId}]})
 ;[account]=await eth.request({method:'eth_requestAccounts'})
 if(!account||account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner+': switch to that account in your wallet')

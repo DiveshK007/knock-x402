@@ -42,7 +42,9 @@ export const explorerAddress = (r: Resolved, a: string) => `${r.chain.blockExplo
 export type Wallet = WalletClient & { account: Account }
 
 export async function connectWallet(chain: Chain): Promise<Wallet> {
-  const eth = (window as { ethereum?: EIP1193Provider }).ethereum
+  // Prefer Phantom's EVM provider when present (it does not always own window.ethereum next to other wallets).
+  const w = window as { ethereum?: EIP1193Provider; phantom?: { ethereum?: EIP1193Provider } }
+  const eth = w.phantom?.ethereum ?? w.ethereum
   if (!eth)
     throw new Error(
       "No wallet found. Open this page in your wallet app's browser (MetaMask, Rainbow, Coinbase Wallet).",
