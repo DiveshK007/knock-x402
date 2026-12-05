@@ -81,28 +81,30 @@ test('the client refuses to pay terms that differ from ENS', async () => {
   await assert.rejects(post(pay, { from: 'test', message: 'hello' }), /do not match the ENS records/)
 })
 
-test('feed hides message text unless the knock was replied to and the sender opted in', async () => {
+test('feed hides message text unless replied + opted in, and never exposes knock ids', async () => {
   const add =
-    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, status, reply, public, createdAt)
-    VALUES (?, ?, 'a', ?, '1', ?, ?, ?, ?, ?)`)
-  add.run('f-hidden', vault, 'secret', 'n1', 'DELIVERED', null, 1, 1)
-  add.run('f-private', vault, 'private reply', 'n2', 'REPLIED', 'hi', 0, 2)
-  add.run('f-public', vault, 'public reply', 'n3', 'REPLIED', 'thanks', 1, 3)
-  add.run('f-unpaid', vault, 'unpaid', 'n4', 'VERIFIED', null, 1, 4)
+    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, paymentTx, status, reply, public, createdAt)
+    VALUES (?, ?, 'a', ?, '1', ?, ?, ?, ?, ?, ?)`)
+  add.run('f-hidden', vault, 'secret', 'n1', '0xh', 'DELIVERED', null, 1, 1)
+  add.run('f-private', vault, 'private reply', 'n2', '0xp', 'REPLIED', 'hi', 0, 2)
+  add.run('f-public', vault, 'public reply', 'n3', '0xq', 'REPLIED', 'thanks', 1, 3)
+  add.run('f-unpaid', vault, 'unpaid', 'n4', '0xu', 'VERIFIED', null, 1, 4)
   const feed = (await (await fetch(url.replace('/knock', '/knocks'))).json()) as Record<string, unknown>[]
-  const by = Object.fromEntries(feed.map((k) => [k.id, k]))
-  assert.equal(by['f-unpaid'], undefined, 'unsettled knocks are not listed')
-  assert.equal(by['f-hidden'].message, undefined)
-  assert.equal(by['f-private'].message, undefined)
-  assert.deepEqual([by['f-public'].message, by['f-public'].reply], ['public reply', 'thanks'])
-  assert.equal(by['f-public'].paymentNonce, undefined)
+  // The knock id is the owner's approve-link capability: the public feed must not leak it.
+  assert.ok(feed.every((k) => k.id === undefined && k.paymentNonce === undefined))
+  const by = Object.fromEntries(feed.map((k) => [k.paymentTx, k]))
+  assert.equal(by['0xu'], undefined, 'unsettled knocks are not listed')
+  assert.equal(by['0xh'].message, undefined)
+  assert.equal(by['0xp'].message, undefined)
+  assert.deepEqual([by['0xq'].message, by['0xq'].reply], ['public reply', 'thanks'])
   db.exec(`DELETE FROM knocks WHERE id LIKE 'f-%'`)
 })
 
 test('browsers may send the payment header and read the x402 response headers', async () => {
-  const res = await fetch(url, { method: 'OPTIONS' })
+  const asked = 'content-type,payment-signature,access-control-expose-headers' // what @x402/fetch's paid retry sends
+  const res = await fetch(url, { method: 'OPTIONS', headers: { 'access-control-request-headers': asked } })
   assert.equal(res.status, 204)
-  assert.match(res.headers.get('access-control-allow-headers')!, /payment-signature/)
+  assert.equal(res.headers.get('access-control-allow-headers'), asked)
   assert.match(res.headers.get('access-control-expose-headers')!, /payment-response/)
 })
 
@@ -119,6 +121,10 @@ test('approve API: details for a delivered knock, guard rails without a vault or
   const postJson = (path: string, body: unknown) =>
     fetch(`${base}/${path}`, { method: 'POST', body: JSON.stringify(body) })
   assert.equal((await postJson('a-1/prepare', { action: 'ignore', owner: vault })).status, 503)
-  assert.equal((await postJson('a-1/submit', { action: 'ignore', signatures: ['0x00'] })).status, 409)
+  // Submitting needs the token only the preparer received: guessing or omitting it changes nothing.
+  assert.equal((await postJson('a-1/submit', { signatures: ['0x00'] })).status, 409)
+  assert.equal((await postJson('a-1/submit', { token: 'guess', signatures: ['0x00'] })).status, 409)
+  const bad = await fetch(`${base}/a-1/submit`, { method: 'POST', body: 'not json' })
+  assert.equal(bad.status, 400, 'malformed body is a client error, not a 500')
   db.exec(`DELETE FROM knocks WHERE id LIKE 'a-%'`)
 })

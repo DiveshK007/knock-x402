@@ -50,26 +50,51 @@ const vault = isVault ? openVault({ address: payTo, chain, account: doorman, rpc
 const publicBase = env('PUBLIC_BASE_URL').replace(/\/$/, '')
 
 const db = openDb(process.env.DB_PATH || new URL('knock.sqlite', import.meta.url).pathname)
+const getKnock = db.prepare<[string], Knock>('SELECT * FROM knocks WHERE id = ?')
+const setRequestTx = db.prepare(`UPDATE knocks SET refundRequestTx = ? WHERE id = ?`)
 const setDelivered = db.prepare(
   `UPDATE knocks SET refundTxId = ?, refundRequestTx = ?, releaseTime = ?, status = 'DELIVERED' WHERE id = ?`,
 )
+const setNotified = db.prepare(`UPDATE knocks SET notifiedAt = ? WHERE id = ?`)
 const usdc = (amount: string) => `${formatUnits(BigInt(amount), decimals)} ${symbol}`
+const delivering = new Set<string>()
 
 // Issue 4: after settlement, queue the refund (vault -> payer) behind the time lock, then tell the owner.
-async function deliver(k: Knock) {
-  let refundLine = 'No vault yet (payTo is a plain wallet): refund not queued.'
-  if (vault) {
-    const r = await vault.requestTransfer(config.token, k.sender as Address, BigInt(k.amount))
-    setDelivered.run(r.txId.toString(), r.hash, Number(r.releaseTime), k.id)
-    refundLine = `Refund queued, approvable in ${untilText(Number(r.releaseTime))}.\n${txUrl(config.chainId, r.hash)}`
-    console.log(`knock ${k.id}: refund request txId ${r.txId} ${txUrl(config.chainId, r.hash)}`)
+// Idempotent (reconcile() re-runs it): a broadcast request is recovered from its hash, never filed twice.
+async function deliver(k0: Knock) {
+  if (delivering.has(k0.id)) return
+  delivering.add(k0.id)
+  try {
+    let k = getKnock.get(k0.id)!
+    if (vault && !k.refundTxId) {
+      const r =
+        (k.refundRequestTx ? await vault.recoverRequest(k.refundRequestTx as Hex) : undefined) ??
+        (await vault.requestTransfer(config.token, k.sender as Address, BigInt(k.amount), (hash) =>
+          setRequestTx.run(hash, k.id),
+        ))
+      setDelivered.run(r.txId.toString(), r.hash, Number(r.releaseTime), k.id)
+      console.log(`knock ${k.id}: refund request txId ${r.txId} ${txUrl(config.chainId, r.hash)}`)
+      k = getKnock.get(k.id)!
+    }
+    if (k.notifiedAt) return
+    const refundLine = k.refundTxId
+      ? `Refund queued, approvable in ${untilText(k.releaseTime!)}.\n${txUrl(config.chainId, k.refundRequestTx!)}`
+      : 'No vault yet (payTo is a plain wallet): refund not queued.'
+    const from = k.fromName ? `${k.fromName} (${k.claimedFrom})` : k.claimedFrom
+    await notify(
+      `New knock: ${usdc(k.amount)}\nFrom: ${from}\nPayer: ${k.sender}\n\n${k.message}\n\n${refundLine}`,
+      `${publicBase}/approve/${k.id}`,
+    )
+    setNotified.run(Date.now(), k.id)
+  } finally {
+    delivering.delete(k0.id)
   }
-  const from = k.fromName ? `${k.fromName} (${k.claimedFrom})` : k.claimedFrom
-  await notify(
-    `New knock: ${usdc(k.amount)}\nFrom: ${from}\nPayer: ${k.sender}\n\n${k.message}\n\n${refundLine}`,
-    `${publicBase}/approve/${k.id}`,
-  )
 }
+
+// EIP-3009: has this authorization been used on the token? Lets reconcile() settle what the facilitator could not.
+const authAbi = parseAbi(['function authorizationState(address authorizer, bytes32 nonce) view returns (bool)'])
+const authorizationUsed = (from: Address, nonce: Hex) =>
+  rpc.readContract({ address: config.token, abi: authAbi, functionName: 'authorizationState', args: [from, nonce] })
 
 const app = createApp({
   config,
@@ -79,6 +104,7 @@ const app = createApp({
   db,
   vault,
   onPaid: deliver,
+  authorizationUsed,
 })
 const port = Number(process.env.PORT || 4021)
 app.listen(port, () => {
@@ -86,3 +112,7 @@ app.listen(port, () => {
   if (!vault) console.warn(`payTo ${payTo} is not a contract: running without refunds until the vault exists (Issue 3)`)
   if (!telegramConfigured) console.warn('TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set: notifications are logged only')
 })
+// Finish anything a crash, timeout or RPC error left half-done: now, then every minute.
+const reconcile = () => app.reconcile().catch((e) => console.error('reconcile failed:', e))
+reconcile()
+setInterval(reconcile, 60_000).unref()

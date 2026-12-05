@@ -16,7 +16,6 @@ import {
 } from './lib'
 
 type FeedKnock = {
-  id: string
   sender: string
   amount: string
   status: string
@@ -31,6 +30,7 @@ type FeedKnock = {
 const STATUS: Record<string, string> = {
   PAID: 'paid',
   DELIVERED: 'delivered · refund queued',
+  REPLYING: 'reply in progress',
   REFUNDED: 'ignored · refunded',
   REPLIED: 'replied',
 }
@@ -205,7 +205,7 @@ export default function Home() {
         <ul className="divide-y divide-ink/10">
           {r &&
             feed.map((k) => (
-              <li key={k.id} className="py-3 text-sm">
+              <li key={k.paymentTx ?? k.createdAt} className="py-3 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="font-mono">{short(k.sender)}</span>
                   <span className="text-muted">{new Date(k.createdAt).toLocaleString()}</span>

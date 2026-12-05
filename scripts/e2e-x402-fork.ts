@@ -5,7 +5,19 @@ import { knockResolved, payClient, type KnockConfig } from '@knock/sdk'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
-import { createPublicClient, getAddress, http, isAddressEqual, parseAbi, toHex, type Address, type Hex } from 'viem'
+import {
+  createPublicClient,
+  createWalletClient,
+  getAddress,
+  http,
+  isAddressEqual,
+  parseAbi,
+  toHex,
+  type Address,
+  type Hex,
+} from 'viem'
+import { baseSepolia } from 'viem/chains'
+import { randomBytes } from 'node:crypto'
 import { generatePrivateKey, privateKeyToAccount, privateKeyToAddress } from 'viem/accounts'
 import { createApp } from '../apps/doorman/app'
 import { openDb, type Knock } from '../apps/doorman/db'
@@ -37,6 +49,11 @@ const erc20 = parseAbi([
   'function balanceOf(address) view returns (uint256)',
   'function name() view returns (string)',
   'function version() view returns (string)',
+])
+// EIP-3009 on USDC (FiatToken v2.2): read an authorization's state, or submit one directly.
+const authAbi = parseAbi([
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
 ])
 const usdc = (a: Address) => rpc.readContract({ address: USDC, abi: erc20, functionName: 'balanceOf', args: [a] })
 const b64json = (h: string) => JSON.parse(Buffer.from(h, 'base64').toString())
@@ -79,6 +96,8 @@ try {
     facilitatorUrl: fac.url,
     db,
     onPaid: async (k) => void onPaidCalls.push(k),
+    authorizationUsed: (from, nonce) =>
+      rpc.readContract({ address: USDC, abi: authAbi, functionName: 'authorizationState', args: [from, nonce] }),
   })
   const server = app.listen(0, '127.0.0.1')
   await new Promise((r) => server.once('listening', r))
@@ -172,7 +191,9 @@ try {
   assert.equal(dup[0].status, 'PAID')
   assert.equal(onPaidCalls.length, 2)
 
-  step('(f) settlement fails (facilitator has no gas) -> 402, no knock kept; the same payment works once it can settle')
+  step(
+    '(f) settlement fails (facilitator has no gas) -> 402, knock kept hidden; the same payment works once it can settle',
+  )
   await anvilRpc('anvil_setBalance', [fac.address, '0x0'])
   const retry = await payClient(config, payer).createPaymentPayload(required)
   const retryHeader = { 'payment-signature': Buffer.from(JSON.stringify(retry)).toString('base64') }
@@ -180,13 +201,57 @@ try {
   console.log(`settle failure: HTTP ${failed.status} ${await failed.text()}`)
   assert.equal(failed.status, 402)
   assert.deepEqual(await balances(), final)
-  assert.equal(rows().length, 2, 'unsettled knock dropped')
+  // Kept, not deleted: a failed settle call does not prove the money did not move. Hidden until it settles.
+  assert.equal(rows().length, 3)
+  assert.equal(rows()[2].status, 'VERIFIED')
   await anvilRpc('anvil_setBalance', [fac.address, toHex(10n ** 18n)])
   const retried = await post(retryHeader)
   console.log(`same payment after gas restored: HTTP ${retried.status} ${await retried.text()}`)
   assert.equal(retried.status, 200, 'a failed settlement does not burn the nonce')
   assert.equal(final.payer - (await usdc(payer.address)), PRICE)
-  assert.equal(rows().length, 3)
+  assert.equal(rows().length, 3, 'the retry settled the same knock, no duplicate')
+  assert.equal(rows()[2].status, 'PAID')
+
+  step('(g) reconcile: a stale unsettled knock whose payment landed anyway becomes PAID; an unused one is dropped')
+  const landed = await payClient(config, payer).createPaymentPayload(required)
+  const a = (landed.payload as { authorization: Record<string, string>; signature: Hex }).authorization
+  const sig = (landed.payload as { signature: Hex }).signature
+  const relayer = privateKeyToAccount(facilitatorKey) // anyone may submit an EIP-3009 authorization
+  const settledBehindOurBack = await createWalletClient({
+    account: relayer,
+    chain: baseSepolia,
+    transport: http(rpcUrl),
+  }).writeContract({
+    address: USDC,
+    abi: authAbi,
+    functionName: 'transferWithAuthorization',
+    args: [
+      a.from as Address,
+      a.to as Address,
+      BigInt(a.value),
+      BigInt(a.validAfter),
+      BigInt(a.validBefore),
+      a.nonce as Hex,
+      sig,
+    ],
+  })
+  await rpc.waitForTransactionReceipt({ hash: settledBehindOurBack })
+  const old = Date.now() - 11 * 60 * 1000
+  const addRow =
+    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, status, createdAt)
+    VALUES (?, ?, 'x', 'm', ?, ?, 'VERIFIED', ?)`)
+  addRow.run('g-landed', payer.address, PRICE.toString(), a.nonce, old)
+  addRow.run('g-unused', payer.address, PRICE.toString(), toHex(randomBytes(32)), old)
+  addRow.run('g-young', payer.address, PRICE.toString(), toHex(randomBytes(32)), Date.now()) // still settleable: keep
+  const calls = onPaidCalls.length
+  await app.reconcile()
+  const byId = (id: string) => rows().find((k) => k.id === id)
+  assert.equal(byId('g-landed')?.status, 'PAID', 'landed payment recovered')
+  const paidRows = rows().filter((k) => k.status === 'PAID').length // the stub onPaid never moves rows past PAID
+  assert.equal(onPaidCalls.length, calls + paidRows, 'onPaid once per PAID row, including the recovered one')
+  assert.ok(onPaidCalls.slice(calls).some((k) => k.id === 'g-landed'))
+  assert.equal(byId('g-unused'), undefined, 'expired unused authorization dropped')
+  assert.equal(byId('g-young')?.status, 'VERIFIED', 'recent unsettled knock left alone')
 
   console.log('\nPASS: x402 fork e2e')
 } catch (e) {
