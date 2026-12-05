@@ -18,7 +18,19 @@
     "negative-test": "tsx scripts/negative-test.ts",
     "web": "pnpm --filter @knock/web dev",
     "mcp:config": "tsx scripts/mcp-config.ts",
-    "swap-test": "tsx scripts/swap-test.ts"
+    "swap-test": "tsx scripts/swap-test.ts",
+    "keys": "tsx scripts/keys.ts",
+    "telegram:setup": "tsx scripts/telegram-setup.ts",
+    "status": "tsx scripts/status.ts",
+    "railway:env": "tsx scripts/railway-env.ts",
+    "setup-vault": "tsx scripts/setup-vault.ts",
+    "register-ens": "tsx scripts/register-ens.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "e2e:ens": "tsx scripts/e2e-ens-fork.ts",
+    "e2e:vault": "tsx scripts/e2e-vault-fork.ts",
+    "e2e:x402": "tsx scripts/e2e-x402-fork.ts",
+    "e2e:setup": "tsx scripts/e2e-setup-fork.ts",
+    "facilitator": "tsx scripts/local-facilitator.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

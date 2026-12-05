@@ -1,0 +1,167 @@
+// Vault setup from the owner's phone, without clicking through the Bloxchain Platform (Issue 3).
+// Serves one page through a Cloudflare quick tunnel (no account). Open it in your phone wallet's browser:
+//   1. "Deploy vault": your wallet sends the official BasicFactory mint (owner = you, broadcaster = doorman, 1-day lock)
+//   2. "Configure": your wallet signs 2 EIP-712 messages (USDC allowlist; DOORMAN role + grants + gates);
+//      the doorman key submits them. Your key never leaves the phone.
+// Writes VAULT_ADDRESS to .env when the mint lands. Run: pnpm setup-vault
+import { env } from '@knock/sdk/env'
+import { TIME_LOCK_SEC, mintVaultTx, openVault, type MetaTransaction } from '@knock/sdk/vault'
+import { BasicFactory } from '@bloxchain/sdk'
+import { spawn } from 'node:child_process'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import {
+  createPublicClient,
+  getAddress,
+  http,
+  isHex,
+  serializeTypedData,
+  toHex,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { baseSepolia } from 'viem/chains'
+import { setEnvValue } from './dotenv'
+
+const chain = baseSepolia // where the vault lives (the ENS payment-preference written later by set-records)
+const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL || undefined
+const owner = getAddress(env('OWNER_ADDRESS'))
+const doorman = privateKeyToAccount(env('DOORMAN_KEY') as Hex)
+// Recovery must differ from the owner: default to the ENS owner wallet (also yours), override with RECOVERY_ADDRESS.
+const recovery = getAddress(process.env.RECOVERY_ADDRESS || privateKeyToAccount(env('ENS_OWNER_KEY') as Hex).address)
+const token = getAddress(env('USDC_BASE_SEPOLIA'))
+const pc = createPublicClient({ chain, transport: http(rpcUrl) })
+const explorer = chain.blockExplorers.default.url
+let vaultAddress = process.env.VAULT_ADDRESS ? getAddress(process.env.VAULT_ADDRESS) : undefined
+let pending: MetaTransaction[] = []
+
+const open = (a: Address) => openVault({ address: a, chain, account: doorman, rpcUrl })
+const deployed = async (a?: Address) => !!a && ((await pc.getCode({ address: a })) ?? '0x').length > 2
+const problems = async () =>
+  (await open(vaultAddress!).check({ owner, doorman: doorman.address, token, timeLockSec: TIME_LOCK_SEC })) as string[]
+
+async function route(req: IncomingMessage, body: Record<string, unknown>) {
+  switch (`${req.method} ${req.url}`) {
+    case 'GET /api/info': {
+      const isDeployed = await deployed(vaultAddress)
+      return {
+        owner,
+        doorman: doorman.address,
+        recovery,
+        chainId: toHex(chain.id),
+        chainName: chain.name,
+        rpc: chain.rpcUrls.default.http[0],
+        explorer,
+        vault: isDeployed ? vaultAddress : null,
+        problems: isDeployed ? await problems() : null,
+      }
+    }
+    case 'POST /api/mint': {
+      const tx = mintVaultTx(chain.id, { owner, doorman: doorman.address, recovery })
+      return { from: owner, to: tx.to, data: tx.data, gas: toHex(tx.gas) }
+    }
+    case 'POST /api/minted': {
+      if (!isHex(body.hash)) throw new Error('hash required')
+      const receipt = await pc.waitForTransactionReceipt({ hash: body.hash })
+      const factory = new BasicFactory(pc as PublicClient, undefined, receipt.to!, chain)
+      const minted = factory.cloneAddressFromReceipt(receipt)
+      if (receipt.status !== 'success' || !minted) throw new Error(`mint failed: ${explorer}/tx/${body.hash}`)
+      if (getAddress(await open(minted).guard.owner()) !== owner) throw new Error('minted vault has a different owner')
+      vaultAddress = getAddress(minted)
+      setEnvValue('VAULT_ADDRESS', vaultAddress)
+      console.log(`vault deployed: ${explorer}/address/${vaultAddress} (VAULT_ADDRESS written to .env)`)
+      return { vault: vaultAddress }
+    }
+    case 'POST /api/config/prepare': {
+      if (!(await deployed(vaultAddress))) throw new Error('deploy the vault first')
+      const prepared = await open(vaultAddress!).configureVault(owner, token)
+      pending = prepared.map((p) => p.unsigned)
+      // serializeTypedData adds the EIP712Domain type and stringifies bigints: what eth_signTypedData_v4 expects.
+      return {
+        typedData: prepared.map((p) => serializeTypedData(p.typedData as Parameters<typeof serializeTypedData>[0])),
+      }
+    }
+    case 'POST /api/config/submit': {
+      const sigs = body.signatures
+      if (!Array.isArray(sigs) || sigs.length !== pending.length || !sigs.every((s) => isHex(s)))
+        throw new Error(`expected ${pending.length} signatures; prepare again`)
+      const vault = open(vaultAddress!)
+      const txs: string[] = []
+      for (const [i, unsigned] of pending.entries())
+        txs.push(`${explorer}/tx/${(await vault.submit(unsigned, sigs[i])).hash}`)
+      pending = []
+      const left = await problems()
+      console.log(left.length ? `configured with gaps:\n- ${left.join('\n- ')}` : 'vault configured: check-vault OK')
+      return { txs, problems: left }
+    }
+  }
+  return undefined
+}
+
+const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  const send = (status: number, type: string, data: string) => res.writeHead(status, { 'content-type': type }).end(data)
+  if (req.method === 'GET' && (req.url === '/' || req.url === '/index.html')) return send(200, 'text/html', PAGE)
+  let raw = ''
+  for await (const chunk of req) raw += chunk
+  try {
+    const out = await route(req, raw ? JSON.parse(raw) : {})
+    if (out === undefined) return send(404, 'application/json', '{"error":"not found"}')
+    send(200, 'application/json', JSON.stringify(out))
+  } catch (e) {
+    const x = e as { shortMessage?: string; message: string }
+    send(400, 'application/json', JSON.stringify({ error: x.shortMessage ?? x.message }))
+  }
+})
+
+const port = Number(process.env.SETUP_PORT || 4040)
+server.listen(port, () => {
+  console.log(`setup page on http://localhost:${port} (owner ${owner}, doorman ${doorman.address})`)
+  if (process.env.SETUP_TUNNEL === '0') return // tests drive the API locally
+  // Public https URL so the phone can reach this laptop: Cloudflare quick tunnel, no account needed.
+  const tunnel = spawn('cloudflared', ['tunnel', '--url', `http://localhost:${port}`], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  })
+  tunnel.stderr.on('data', (d: Buffer) => {
+    const url = d.toString().match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0]
+    if (url) console.log(`\nOpen this in your PHONE WALLET's browser (MetaMask / Rainbow → Browser):\n\n  ${url}\n`)
+  })
+  tunnel.on('error', () => console.log('cloudflared not found: open the page via your LAN IP instead'))
+  process.on('SIGINT', () => (tunnel.kill(), process.exit(0)))
+})
+
+// Plain EIP-1193 calls: no libraries in the page. The server builds every transaction and message.
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knock vault setup</title><style>
+body{font-family:ui-sans-serif,system-ui;background:#f5f0e6;color:#1c1915;max-width:34rem;margin:0 auto;padding:1.5rem}
+h1{font-family:ui-serif,Georgia,serif}button{display:block;width:100%;padding:.9rem;margin:.6rem 0;border-radius:.6rem;border:0;
+background:#a3341f;color:#f5f0e6;font-size:1rem}button:disabled{opacity:.4}code{word-break:break-all;font-size:.8rem}
+#log p{margin:.3rem 0}.ok{color:#1d6b2f}.err{color:#a3341f}a{color:inherit}</style></head><body>
+<h1>Knock vault setup</h1><p>Owner (this wallet must be connected): <code id="owner"></code></p>
+<p>Doorman (broadcaster, may only request refunds): <code id="doorman"></code></p><p>Time lock: 1 day. Network: <span id="net"></span></p>
+<button id="b1">1. Deploy vault (1 transaction)</button><button id="b2">2. Configure roles and USDC allowlist (2 signatures)</button>
+<div id="log" aria-live="polite"></div>
+<script>
+const $=s=>document.querySelector(s),log=(t,c='')=>{const p=document.createElement('p');p.className=c;p.innerHTML=t;$('#log').append(p)}
+const api=async(p,b)=>{const r=await fetch(p,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
+let info,account
+async function wallet(){const eth=window.ethereum;if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+;[account]=await eth.request({method:'eth_requestAccounts'})
+if(account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner)
+try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.chainId}]})}catch{await eth.request({method:'wallet_addEthereumChain',params:[{chainId:info.chainId,chainName:info.chainName,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]})}
+return eth}
+async function refresh(){info=await api('/api/info');$('#owner').textContent=info.owner;$('#doorman').textContent=info.doorman;$('#net').textContent=info.chainName
+$('#b1').disabled=!!info.vault;$('#b2').disabled=!info.vault||(info.problems&&!info.problems.length)
+if(info.vault)log('Vault: <a href="'+info.explorer+'/address/'+info.vault+'">'+info.vault+'</a>','ok')
+if(info.problems&&!info.problems.length)log('Configured. All checks pass. You can close this page.','ok')}
+async function run(fn,btn){btn.disabled=true;try{await fn()}catch(e){log(e.message,'err')}finally{await refresh().catch(()=>{})}}
+$('#b1').onclick=()=>run(async()=>{const eth=await wallet();const tx=await api('/api/mint',{});log('Confirm the deploy in your wallet…')
+const hash=await eth.request({method:'eth_sendTransaction',params:[tx]});log('Sent <a href="'+info.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>, waiting…')
+const r=await api('/api/minted',{hash});log('Vault deployed: '+r.vault,'ok')},$('#b1'))
+$('#b2').onclick=()=>run(async()=>{const eth=await wallet();log('Preparing (reads your nonce now; signatures expire in 5 minutes)…');const {typedData}=await api('/api/config/prepare',{})
+if(!typedData.length){log('Nothing to configure.','ok');return}const signatures=[]
+for(const [i,td] of typedData.entries()){log('Sign '+(i+1)+' of '+typedData.length+' in your wallet…');signatures.push(await eth.request({method:'eth_signTypedData_v4',params:[account,td]}))}
+log('Submitting with the doorman…');const r=await api('/api/config/submit',{signatures});r.txs.forEach(t=>log('<a href="'+t+'">'+t.slice(-66,-54)+'…</a>'))
+log(r.problems.length?'Gaps left: '+r.problems.join('; '):'Configured. All checks pass.',r.problems.length?'err':'ok')},$('#b2'))
+refresh().catch(e=>log(e.message,'err'))
+</script></body></html>`
