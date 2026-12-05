@@ -73,3 +73,18 @@ pnpm cli resolve <yourname>.eth   # vault line now shows the Bloxchain account
 ```
 
 Each config change is signed on the phone and submitted by a broadcaster. If the Platform asks for a broadcaster to submit, use its own submit flow with your phone wallet paying gas, or fund the doorman and let it submit.
+
+## 6. Telegram bot, then a knock that lands in the vault (Issue 4)
+
+1. In Telegram, message **@BotFather** → `/newbot` → copy the token into `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `message.chat.id` into `TELEGRAM_CHAT_ID`.
+3. Set `PUBLIC_BASE_URL` to where the web app runs (`http://localhost:3000` locally; the Vercel URL after Issue 7). Telegram only shows a button for `https://` links; the link is always in the text.
+4. Fund the **doorman** with Base Sepolia ETH (it pays gas for refund requests and broadcasts).
+
+```sh
+pnpm doorman                          # logs "doorman for <name>" with the vault as payTo
+pnpm cli send <yourname>.eth "hello"  # USDC lands in the vault; doorman files the delayed refund; phone buzzes
+pnpm proof                            # writes docs/proof.md with the payment and refund-request tx links
+```
+
+Check in https://bloxchain.app → your account → **Approvals**: the refund shows **Blocked** (time lock running).

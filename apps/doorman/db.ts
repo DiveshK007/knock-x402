@@ -12,8 +12,12 @@ export type Knock = {
   paymentNonce: string // EIP-3009 nonce: UNIQUE, so one payment can only buy one knock
   paymentTx: string | null
   status: Status
-  refundTxId: string | null
+  refundTxId: string | null // Bloxchain ledger txId of the time-locked refund request
+  refundRequestTx: string | null
+  releaseTime: number | null // unix seconds when the delayed refund becomes approvable
+  actionTxs: string | null // JSON array of tx hashes from the owner's Ignore/Reply
   reply: string | null
+  public: number // 1 = sender allows message (and reply) on the public feed once replied
   createdAt: number
 }
 
@@ -32,7 +36,11 @@ export function openDb(path: string) {
     paymentTx TEXT,
     status TEXT NOT NULL,
     refundTxId TEXT,
+    refundRequestTx TEXT,
+    releaseTime INTEGER,
+    actionTxs TEXT,
     reply TEXT,
+    public INTEGER NOT NULL DEFAULT 0,
     createdAt INTEGER NOT NULL
   )`)
   return db

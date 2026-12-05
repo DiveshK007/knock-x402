@@ -83,6 +83,13 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
   const guard = new GuardController(publicClient, walletClient, o.address, o.chain)
   const signer = new MetaTransactionSigner(publicClient, undefined, o.address, o.chain)
   const from = { from: o.account.address }
+  // One doorman key sends every write: queue them so concurrent knocks never race for the same account nonce.
+  let queue: Promise<unknown> = Promise.resolve()
+  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = queue.then(fn, fn)
+    queue = run.catch(() => {})
+    return run
+  }
   const transferParams = (to: Address, amount: bigint) =>
     encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [to, amount]) // arguments only, no selector
 
@@ -92,22 +99,23 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
     guard,
 
     /** Delayed release, step 1: queue vault -> `to` (time-locked). Returns the ledger txId and release time. */
-    async requestTransfer(token: Address, to: Address, amount: bigint) {
-      const res = await guard.executeWithTimeLock(
-        token,
-        0n,
-        TRANSFER_SELECTOR,
-        transferParams(to, amount),
-        TRANSFER_GAS,
-        ERC20_TRANSFER_OPERATION,
-        from,
-      )
-      const receipt = await guard.waitForTransactionAndAssertInner(res)
-      const txId = txIdFromReceipt(receipt, { address: o.address })
-      if (txId === undefined) throw new Error(`no Bloxchain TransactionEvent in ${res.hash}`)
-      const record = await guard.getTransaction(txId)
-      return { txId, hash: res.hash, releaseTime: record.releaseTime }
-    },
+    requestTransfer: (token: Address, to: Address, amount: bigint) =>
+      serial(async () => {
+        const res = await guard.executeWithTimeLock(
+          token,
+          0n,
+          TRANSFER_SELECTOR,
+          transferParams(to, amount),
+          TRANSFER_GAS,
+          ERC20_TRANSFER_OPERATION,
+          from,
+        )
+        const receipt = await guard.waitForTransactionAndAssertInner(res)
+        const txId = txIdFromReceipt(receipt, { address: o.address })
+        if (txId === undefined) throw new Error(`no Bloxchain TransactionEvent in ${res.hash}`)
+        const record = await guard.getTransaction(txId)
+        return { txId, hash: res.hash, releaseTime: record.releaseTime }
+      }),
 
     /**
      * Unsigned owner meta-transactions plus the EIP-712 typed data the owner's wallet signs.
@@ -148,18 +156,19 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
     },
 
     /** Checks the owner's signature against the contract digest, then broadcasts through the matching handler. */
-    async submit(unsigned: MetaTransaction, signature: Hex) {
-      const signed = await signer.createSignedMetaTransactionWithSignature(unsigned, signature)
-      const h = signed.params.handlerSelector
-      const res =
-        h === SEL.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR
-          ? await guard.approveTimeLockExecutionWithMetaTx(signed, from)
-          : h === SEL.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR
-            ? await guard.cancelTimeLockExecutionWithMetaTx(signed, from)
-            : await guard.requestAndApproveExecution(signed, from)
-      const receipt = await guard.waitForTransactionAndAssertInner(res)
-      return { hash: res.hash, txId: txIdFromReceipt(receipt, { address: o.address }) }
-    },
+    submit: (unsigned: MetaTransaction, signature: Hex) =>
+      serial(async () => {
+        const signed = await signer.createSignedMetaTransactionWithSignature(unsigned, signature)
+        const h = signed.params.handlerSelector
+        const res =
+          h === SEL.APPROVE_TIMELOCK_EXECUTION_META_SELECTOR
+            ? await guard.approveTimeLockExecutionWithMetaTx(signed, from)
+            : h === SEL.CANCEL_TIMELOCK_EXECUTION_META_SELECTOR
+              ? await guard.cancelTimeLockExecutionWithMetaTx(signed, from)
+              : await guard.requestAndApproveExecution(signed, from)
+        const receipt = await guard.waitForTransactionAndAssertInner(res)
+        return { hash: res.hash, txId: txIdFromReceipt(receipt, { address: o.address }) }
+      }),
 
     /** Issue 3 acceptance: reads the on-chain policy and reports every gap. Reads need a role-holding wallet. */
     async check(expect: { owner: Address; doorman: Address; token: Address; timeLockSec: bigint }) {

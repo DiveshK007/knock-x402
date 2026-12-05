@@ -6,7 +6,7 @@ import { isAddressEqual, type Address } from 'viem'
 import * as chains from 'viem/chains'
 import { resolveKnock, type KnockConfig } from './resolve'
 
-export type KnockInput = { from: string; message: string; fromName?: string; replyTo?: string }
+export type KnockInput = { from: string; message: string; fromName?: string; replyTo?: string; public?: boolean }
 export type KnockResult = { id: string; status: string; paymentTx?: string; config: KnockConfig }
 
 export const chainById = (id: number) => Object.values(chains).find((c) => c.id === id)

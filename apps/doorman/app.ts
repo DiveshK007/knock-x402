@@ -25,6 +25,7 @@ const authOf = (p: PaymentPayload) =>
 
 const str = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max
 const optStr = (v: unknown, max: number) => v === undefined || str(v, max)
+const optBool = (v: unknown) => v === undefined || typeof v === 'boolean'
 
 // Runs before the paywall, so a bad body is never charged.
 const validate: RequestHandler = (req, res, next) => {
@@ -33,6 +34,7 @@ const validate: RequestHandler = (req, res, next) => {
   if (!str(b.message, 1000)) return void res.status(400).json({ error: '"message" is required (max 1000 chars)' })
   if (!optStr(b.fromName, 100)) return void res.status(400).json({ error: '"fromName" max 100 chars' })
   if (!optStr(b.replyTo, 200)) return void res.status(400).json({ error: '"replyTo" max 200 chars' })
+  if (!optBool(b.public)) return void res.status(400).json({ error: '"public" must be a boolean' })
   next()
 }
 
@@ -45,8 +47,8 @@ export function createApp(o: DoormanOptions) {
   const byNonce = db.prepare<[string], Knock>('SELECT * FROM knocks WHERE paymentNonce = ?')
   const dropUnpaid = db.prepare(`DELETE FROM knocks WHERE paymentNonce = ? AND status = 'VERIFIED'`)
   const insert =
-    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, fromName, replyTo, message, amount, paymentNonce, status, createdAt)
-    VALUES (@id, @sender, @claimedFrom, @fromName, @replyTo, @message, @amount, @paymentNonce, 'VERIFIED', @createdAt)`)
+    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, fromName, replyTo, message, amount, paymentNonce, status, createdAt, public)
+    VALUES (@id, @sender, @claimedFrom, @fromName, @replyTo, @message, @amount, @paymentNonce, 'VERIFIED', @createdAt, @public)`)
 
   const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: o.facilitatorUrl }))
     .register(network, new ExactEvmScheme())
@@ -80,6 +82,14 @@ export function createApp(o: DoormanOptions) {
   )
 
   const app = express()
+  // Browsers pay from another origin: allow the x402 headers in and let the client read them back.
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Access-Control-Allow-Headers', 'content-type, payment-signature, x-payment')
+    res.setHeader('Access-Control-Expose-Headers', 'payment-required, payment-response, x-payment-response')
+    if (req.method === 'OPTIONS') return void res.sendStatus(204)
+    next()
+  })
   app.post('/knock', express.json({ limit: '8kb' }), validate, paywall, (req, res) => {
     // Only reached with a facilitator-verified payment; settlement runs after this responds.
     const payload = decodePaymentSignatureHeader(String(req.header('payment-signature') ?? req.header('x-payment')))
@@ -93,6 +103,7 @@ export function createApp(o: DoormanOptions) {
         claimedFrom: req.body.from,
         fromName: req.body.fromName ?? null,
         replyTo: req.body.replyTo ?? null,
+        public: req.body.public === true ? 1 : 0,
         message: req.body.message,
         amount: auth.value,
         paymentNonce: auth.nonce,
@@ -105,6 +116,19 @@ export function createApp(o: DoormanOptions) {
       throw e
     }
     res.json({ id, status: 'PAID' })
+  })
+  // Public feed: tx links for every paid knock; text only when the owner replied and the sender opted in.
+  const feed = db.prepare<[], Knock>(
+    `SELECT * FROM knocks WHERE status != 'VERIFIED' ORDER BY createdAt DESC LIMIT 100`,
+  )
+  app.get('/knocks', (_req, res) => {
+    res.json(
+      feed.all().map(({ message, reply, claimedFrom, fromName, replyTo, paymentNonce, ...k }) => ({
+        ...k,
+        actionTxs: k.actionTxs ? JSON.parse(k.actionTxs) : [],
+        ...(k.status === 'REPLIED' && k.public ? { message, reply } : {}),
+      })),
+    )
   })
   app.get('/health', (_req, res) => void res.json({ ok: true, endpoint: config.endpoint }))
   return app

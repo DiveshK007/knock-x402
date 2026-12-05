@@ -80,3 +80,28 @@ test('the client refuses to pay terms that differ from ENS', async () => {
   )
   await assert.rejects(post(pay, { from: 'test', message: 'hello' }), /do not match the ENS records/)
 })
+
+test('feed hides message text unless the knock was replied to and the sender opted in', async () => {
+  const add =
+    db.prepare(`INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, status, reply, public, createdAt)
+    VALUES (?, ?, 'a', ?, '1', ?, ?, ?, ?, ?)`)
+  add.run('f-hidden', vault, 'secret', 'n1', 'DELIVERED', null, 1, 1)
+  add.run('f-private', vault, 'private reply', 'n2', 'REPLIED', 'hi', 0, 2)
+  add.run('f-public', vault, 'public reply', 'n3', 'REPLIED', 'thanks', 1, 3)
+  add.run('f-unpaid', vault, 'unpaid', 'n4', 'VERIFIED', null, 1, 4)
+  const feed = (await (await fetch(url.replace('/knock', '/knocks'))).json()) as Record<string, unknown>[]
+  const by = Object.fromEntries(feed.map((k) => [k.id, k]))
+  assert.equal(by['f-unpaid'], undefined, 'unsettled knocks are not listed')
+  assert.equal(by['f-hidden'].message, undefined)
+  assert.equal(by['f-private'].message, undefined)
+  assert.deepEqual([by['f-public'].message, by['f-public'].reply], ['public reply', 'thanks'])
+  assert.equal(by['f-public'].paymentNonce, undefined)
+  db.exec(`DELETE FROM knocks WHERE id LIKE 'f-%'`)
+})
+
+test('browsers may send the payment header and read the x402 response headers', async () => {
+  const res = await fetch(url, { method: 'OPTIONS' })
+  assert.equal(res.status, 204)
+  assert.match(res.headers.get('access-control-allow-headers')!, /payment-signature/)
+  assert.match(res.headers.get('access-control-expose-headers')!, /payment-response/)
+})
