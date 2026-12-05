@@ -23,9 +23,14 @@ import {
   type PublicClient,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { baseSepolia } from 'viem/chains'
+import { baseSepolia, sepolia } from 'viem/chains'
 import { setEnvValue } from './dotenv'
 
+// Base Sepolia's L1StandardBridge on Ethereum Sepolia. Source: https://docs.base.org/base-chain/network-information/base-contracts
+// ("Ethereum Testnet (Sepolia)" table). Its receive() deposits a plain ETH send to the sender's address on Base Sepolia
+// (verified on a Sepolia fork: ETHDepositInitiated(from = to = sender)).
+const BASE_SEPOLIA_L1_BRIDGE = '0xfd0Bf71F60660E2f608ed56e1659C450eB113120'
+const MIN_DEPLOY_GAS = 500_000_000_000_000n // 0.0005 ETH covers the 16.7M-gas limit at Base Sepolia prices
 const chain = baseSepolia // where the vault lives (the ENS payment-preference written later by set-records)
 const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL || undefined
 const owner = getAddress(env('OWNER_ADDRESS'))
@@ -64,6 +69,14 @@ async function route(req: IncomingMessage, body: Record<string, unknown>) {
         explorer,
         vault: isDeployed ? vaultAddress : null,
         problems: isDeployed ? await problems() : null,
+        // Gas for the ~16M-gas deploy: if the owner has none on Base Sepolia, the page offers to bridge some from
+        // Ethereum Sepolia through Base's official bridge (a plain ETH send credits the same address on L2).
+        needsGas: !isDeployed && (await pc.getBalance({ address: owner })) < MIN_DEPLOY_GAS,
+        l1: {
+          chainId: toHex(sepolia.id),
+          explorer: sepolia.blockExplorers.default.url,
+          bridge: BASE_SEPOLIA_L1_BRIDGE,
+        },
       }
     }
     case 'POST /api/mint': {
@@ -159,13 +172,13 @@ background:#a3341f;color:#f5f0e6;font-size:1rem}button:disabled{opacity:.4}code{
 #log p{margin:.3rem 0}.ok{color:#1d6b2f}.err{color:#a3341f}a{color:inherit}</style></head><body>
 <h1>Knock vault setup</h1><p>Owner (this wallet must be connected): <code id="owner"></code></p>
 <p>Doorman (broadcaster, may only request refunds): <code id="doorman"></code></p><p>Time lock: 1 day. Network: <span id="net"></span></p>
-<button id="b1">1. Deploy vault (1 transaction)</button><button id="b2">2. Configure roles and USDC allowlist (2 signatures)</button>
+<button id="b0" hidden>0. Get gas: bridge 0.01 ETH from Ethereum Sepolia (1 confirmation)</button><button id="b1">1. Deploy vault (1 transaction)</button><button id="b2">2. Configure roles and USDC allowlist (2 signatures)</button>
 <div id="log" aria-live="polite"></div>
 <script>
 const $=s=>document.querySelector(s),log=(t,c='')=>{const p=document.createElement('p');p.className=c;p.innerHTML=t;$('#log').append(p)}
 const api=async(p,b)=>{const r=await fetch(p,{method:b?'POST':'GET',headers:{'content-type':'application/json'},body:b&&JSON.stringify(b)});const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
 let info,account
-async function wallet(){const eth=window.ethereum;if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+async function wallet(){const eth=window.ethereum||(window.phantom&&window.phantom.ethereum);if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
 await eth.request({method:'eth_requestAccounts'})
 try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.chainId}]})}catch(e){await eth.request({method:'wallet_addEthereumChain',params:[{chainId:info.chainId,chainName:info.chainName,nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:[info.rpc],blockExplorerUrls:[info.explorer]}]})}
 // Ask again AFTER the switch: newer wallets permit accounts per network, and "from" must be an address they gave us.
@@ -173,10 +186,19 @@ try{await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info
 if(!account||account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner+': switch to that account in your wallet')
 return eth}
 async function refresh(){info=await api('/api/info');$('#owner').textContent=info.owner;$('#doorman').textContent=info.doorman;$('#net').textContent=info.chainName
-$('#b1').disabled=!!info.vault;$('#b2').disabled=!info.vault||(info.problems&&!info.problems.length)
+$('#b0').hidden=!info.needsGas;$('#b1').disabled=!!info.vault||info.needsGas;$('#b2').disabled=!info.vault||(info.problems&&!info.problems.length)
 if(info.vault)log('Vault: <a href="'+info.explorer+'/address/'+info.vault+'">'+info.vault+'</a>','ok')
 if(info.problems&&!info.problems.length)log('Configured. All checks pass. You can close this page.','ok')}
 async function run(fn,btn){btn.disabled=true;try{await fn()}catch(e){log(e.message,'err')}finally{await refresh().catch(()=>{})}}
+$('#b0').onclick=()=>run(async()=>{const eth=window.ethereum||(window.phantom&&window.phantom.ethereum);if(!eth)throw new Error('No wallet here: open this page inside your wallet app browser.')
+await eth.request({method:'eth_requestAccounts'});await eth.request({method:'wallet_switchEthereumChain',params:[{chainId:info.l1.chainId}]})
+;[account]=await eth.request({method:'eth_requestAccounts'})
+if(!account||account.toLowerCase()!==info.owner.toLowerCase())throw new Error('Connected '+account+' but the owner is '+info.owner+': switch to that account in your wallet')
+log('Confirm sending 0.01 ETH to the Base bridge in your wallet…')
+const hash=await eth.request({method:'eth_sendTransaction',params:[{from:account,to:info.l1.bridge,value:'0x2386f26fc10000'}]})
+log('Bridging: <a href="'+info.l1.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>. Arrives on Base Sepolia in 2-5 minutes; this page updates by itself.')
+for(let i=0;i<60;i++){await new Promise(r=>setTimeout(r,10000));const x=await api('/api/info');if(!x.needsGas){log('Gas arrived on Base Sepolia. Tap 1. Deploy vault.','ok');return}}
+log('Still waiting for the bridge. Reload this page in a few minutes.')},$('#b0'))
 $('#b1').onclick=()=>run(async()=>{const eth=await wallet();const tx=await api('/api/mint',{});log('Confirm the deploy in your wallet…')
 const hash=await eth.request({method:'eth_sendTransaction',params:[{...tx,from:account}]});log('Sent <a href="'+info.explorer+'/tx/'+hash+'">'+hash.slice(0,12)+'…</a>, waiting…')
 const r=await api('/api/minted',{hash});log('Vault deployed: '+r.vault,'ok')},$('#b1'))
