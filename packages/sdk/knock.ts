@@ -36,11 +36,21 @@ export async function knock(
   signer: ClientEvmSigner,
   opts: { rpcUrl?: string; log?: (line: string) => void; fetch?: typeof fetch } = {},
 ): Promise<KnockResult> {
-  const { log = () => {} } = opts
   const config = await resolveKnock(name, opts.rpcUrl)
-  log(
+  opts.log?.(
     `resolved ${name} from ENS: ${config.endpoint}, ${config.price} base units of ${config.token} on chain ${config.chainId}, vault ${config.vault}`,
   )
+  return knockResolved(config, input, signer, opts)
+}
+
+// knock() after the ENS lookup: pays exactly `config`. Also used by the fork test, which has no ENS.
+export async function knockResolved(
+  config: KnockConfig,
+  input: KnockInput,
+  signer: ClientEvmSigner,
+  opts: { log?: (line: string) => void; fetch?: typeof fetch } = {},
+): Promise<KnockResult> {
+  const { log = () => {} } = opts
   const pay = wrapFetchWithPayment(
     opts.fetch ?? fetch,
     payClient(config, signer, (amount) => log(`402 Payment Required: signing ${amount} base units to ${config.vault}`)),

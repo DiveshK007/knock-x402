@@ -9,6 +9,9 @@
     "@bloxchain/contracts": "^2.0.0",
     "@bloxchain/sdk": "^2.0.2",
     "@knock/sdk": "workspace:*",
+    "@x402/core": "~2.33.0",
+    "@x402/evm": "~2.33.0",
+    "@x402/fetch": "~2.33.0",
     "viem": "^2.58.10"
   }
 }
