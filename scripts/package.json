@@ -1,0 +1,12 @@
+{
+  "name": "@knock/scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "dependencies": {
+    "@knock/sdk": "workspace:*",
+    "viem": "^2.58.10"
+  }
+}

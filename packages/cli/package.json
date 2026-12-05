@@ -2,5 +2,10 @@
   "name": "@knock/cli",
   "private": true,
   "type": "module",
-  "scripts": { "build": "tsc -p ." }
+  "scripts": {
+    "build": "tsc -p ."
+  },
+  "dependencies": {
+    "@knock/sdk": "workspace:*"
+  }
 }

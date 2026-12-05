@@ -7,10 +7,14 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "cli": "tsx packages/cli/index.ts"
+    "cli": "tsx packages/cli/index.ts",
+    "set-records": "tsx scripts/set-records.ts",
+    "test": "pnpm -r test",
+    "check:literals": "sh scripts/check-literals.sh"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
