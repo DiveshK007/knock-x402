@@ -1,5 +1,5 @@
 'use client'
-import { chainById, resolveKnock, type KnockConfig } from '@knock/sdk'
+import { KEYS, chainById, ensClient, resolveKnock, type KnockConfig } from '@knock/sdk'
 import type { ClientEvmSigner } from '@x402/evm'
 import {
   createPublicClient,
@@ -25,13 +25,57 @@ export async function load(name: string): Promise<Resolved> {
   const c = await resolveKnock(name, sepoliaRpc)
   const chain = chainById(c.chainId)
   if (!chain) throw new Error(`${name} asks for payment on chain ${c.chainId}, which this page does not know`)
-  const pc = createPublicClient({ chain, transport: http() })
+  const pc = chainClient(chain)
   const [decimals, symbol] = await Promise.all([
     pc.readContract({ address: c.token, abi: erc20Abi, functionName: 'decimals' }),
     pc.readContract({ address: c.token, abi: erc20Abi, functionName: 'symbol' }),
   ])
   // The doorman API lives next to its x402 endpoint (agent-endpoint[x402] = <doorman>/knock).
   return { ...c, name, api: c.endpoint.replace(/\/knock\/?$/, ''), chain, decimals, symbol }
+}
+
+export const chainClient = (chain: Chain) => createPublicClient({ chain, transport: http() })
+
+// The vault's token balance, read on the resolved chain now.
+export const vaultBalance = (r: Resolved) =>
+  chainClient(r.chain).readContract({ address: r.token, abi: erc20Abi, functionName: 'balanceOf', args: [r.vault] })
+
+// Profile records beside the payment ones: ENSIP-26 agent-context and web endpoint, ENSIP-5 url and description.
+export const PROFILE_KEYS = [KEYS.context, KEYS.web, 'url', 'description'] as const
+export async function loadProfile(name: string) {
+  const c = ensClient(sepoliaRpc)
+  const values = await Promise.all(PROFILE_KEYS.map((key) => c.getEnsText({ name, key }).catch(() => null)))
+  return Object.fromEntries(PROFILE_KEYS.map((k, i) => [k, values[i]])) as Record<
+    (typeof PROFILE_KEYS)[number],
+    string | null
+  >
+}
+export const ensApp = (name: string) => `https://sepolia.app.ens.domains/${name}`
+export const ensip = (n: number) => `https://docs.ens.domains/ensip/${n}`
+
+// Doorman API shapes. The public feed has no ids (an id is the owner's approve-link capability).
+export type Status = 'PAID' | 'DELIVERED' | 'REPLYING' | 'REFUNDED' | 'REPLIED'
+export type FeedKnock = {
+  sender: string
+  amount: string
+  status: Status
+  paymentTx: string | null
+  refundTxId: string | null
+  refundRequestTx: string | null
+  releaseTime: number | null // unix seconds: the queued refund's time lock
+  actionTxs: string[]
+  createdAt: number // ms
+  senderEns: string | null // ENS name the doorman verified against the payer
+  message?: string
+  reply?: string
+}
+export type Knock = FeedKnock & {
+  id: string
+  claimedFrom: string
+  fromName: string | null
+  replyTo: string | null
+  message: string
+  reply: string | null
 }
 
 export const fmt = (r: Resolved, amount: bigint | string) => `${formatUnits(BigInt(amount), r.decimals)} ${r.symbol}`

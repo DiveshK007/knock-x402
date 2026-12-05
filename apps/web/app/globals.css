@@ -1,14 +1,143 @@
 @import 'tailwindcss';
 
+/* A Georgian front door: stucco wall, lacquered red door, brass fittings, ink lettering. */
 @theme {
-  --color-paper: #f5f0e6;
+  --color-paper: #f5f0e6; /* stucco */
+  --color-paper-deep: #ebe4d6; /* stucco in shade: panels, inputs */
   --color-ink: #1c1915;
-  --color-door: #a3341f;
+  --color-door: #a3341f; /* lacquer: the actions you take */
+  --color-door-deep: #6e2214; /* lacquer in shadow: hover, dark bands */
+  --color-brass: #c39a45; /* fittings: decoration on dark or red only */
+  --color-brass-ink: #7a5a1c; /* brass as text on stucco (AA) */
   --color-muted: #6b6359;
-  --font-display: ui-serif, Georgia, 'Times New Roman', serif;
+  --color-moss: #3f5a3a; /* refunded / done */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+/* Engraver's wide grotesk, as on a brass door plate. */
+@utility font-display {
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-variation-settings: 'wdth' 125;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+}
+
+@utility font-wide {
+  font-variation-settings: 'wdth' 118;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+  ::selection {
+    background: var(--color-door);
+    color: var(--color-paper);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-door);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  /* Door red disappears on the ink and lacquer bands (under 3:1); brass keeps the ring visible there. */
+  .bg-ink :focus-visible,
+  .bg-door-deep :focus-visible {
+    outline-color: var(--color-brass);
+  }
+  a {
+    text-underline-offset: 0.18em;
+    text-decoration-thickness: 1px;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+/* A raised door panel: the one structural device, used for things you act on. */
+@utility panel {
+  background: color-mix(in oklab, var(--color-paper) 55%, white);
+  border: 1px solid color-mix(in oklab, var(--color-ink) 14%, transparent);
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 6px var(--color-paper),
+    inset 0 0 0 7px color-mix(in oklab, var(--color-ink) 9%, transparent),
+    0 1px 0 color-mix(in oklab, var(--color-ink) 6%, transparent);
+}
+
+@utility field {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 28%, transparent);
+  background: white;
+  padding: 0.65rem 0.8rem;
+  &:focus-visible {
+    outline-offset: 1px;
+    border-color: var(--color-door);
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 6px;
+  padding: 0.75rem 1.1rem;
+  font-weight: 650;
+  transition:
+    background-color 120ms,
+    color 120ms,
+    transform 120ms;
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-door {
+  background: var(--color-door);
+  color: var(--color-paper);
+  &:hover:not(:disabled) {
+    background: var(--color-door-deep);
+  }
+}
+
+@utility btn-ghost {
+  border: 1px solid color-mix(in oklab, var(--color-ink) 35%, transparent);
+  &:hover:not(:disabled) {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+}
+
+/* Lenis (smooth scroll on the home page only). */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

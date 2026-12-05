@@ -3,6 +3,7 @@
 // Ignore = sign approval of the queued refund (sender gets the fee back now).
 // Reply  = sign cancel of the refund + a one-signature release of the fee to the owner.
 // The doorman prepares the payloads and broadcasts; this page only asks the wallet for EIP-712 signatures.
+// Lean on purpose: no three.js, no smooth scroll (it opens from a Telegram link on a phone).
 import { fromJson, toJson } from '@knock/sdk'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -15,26 +16,11 @@ import {
   fmt,
   load,
   short,
+  type Knock,
   type Resolved,
   type Wallet,
 } from '../../lib'
-
-type Knock = {
-  id: string
-  sender: string
-  claimedFrom: string
-  fromName: string | null
-  replyTo: string | null
-  message: string
-  amount: string
-  status: string
-  paymentTx: string | null
-  refundTxId: string | null
-  refundRequestTx: string | null
-  releaseTime: number | null
-  actionTxs: string[]
-  reply: string | null
-}
+import { Countdown, Narrow, StatusBadge, Tx } from '../../ui'
 
 const api = async <T,>(url: string, body?: unknown): Promise<T> => {
   const res = await fetch(url, body === undefined ? {} : { method: 'POST', body: toJson(body) })
@@ -95,88 +81,65 @@ export default function Approve() {
 
   if (error && !k)
     return (
-      <p role="alert" className="text-door">
-        {error}
-      </p>
+      <Narrow>
+        <h1 className="font-display text-4xl">
+          {/no such knock/i.test(error) ? 'No knock behind this link.' : 'This knock could not be opened.'}
+        </h1>
+        <p role="alert" className="mt-4 rounded-lg border border-door/40 bg-door/5 p-4 text-door-deep">
+          {/no such knock/i.test(error)
+            ? `The doorman${r ? ` for ${r.name}` : ''} has no paid knock with this id. Open the link from your Telegram message again; it must be complete.`
+            : error}
+        </p>
+        <a href="/" className="btn btn-ghost mt-8">
+          Back to the front door
+        </a>
+      </Narrow>
     )
-  if (!r || !k) return <p className="text-muted">Loading knock from ENS and the doorman…</p>
+  if (!r || !k)
+    return (
+      <Narrow>
+        <div aria-busy="true">
+          <p className="text-muted">Loading the knock from ENS and the doorman…</p>
+          <div className="mt-6 h-10 w-2/3 animate-pulse rounded bg-ink/8" />
+          <div className="mt-6 h-36 animate-pulse rounded-lg bg-ink/6" />
+        </div>
+      </Narrow>
+    )
 
   const now = Date.now() / 1000
   const pendingRefund = k.status === 'DELIVERED'
   const replying = k.status === 'REPLYING' // refund cancelled on chain, fee release still to finish
+  const amount = fmt(r, k.amount)
   return (
-    <div className="space-y-6">
-      <header>
-        <p className="font-mono text-xs uppercase tracking-widest text-muted">Knock on {r.name}</p>
-        <h1 className="font-display text-4xl">{fmt(r, k.amount)} knock</h1>
-      </header>
+    <Narrow>
+      <p className="text-[0.9375rem] text-muted">A knock on {r.name}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-[clamp(2.2rem,8vw,3.25rem)]">{amount}</h1>
+        <StatusBadge status={k.status} />
+      </div>
 
-      <section className="rounded-lg border border-ink/15 bg-white/60 p-5">
-        <p className="text-sm text-muted">
-          From {k.fromName ? `${k.fromName} · ` : ''}
-          {k.claimedFrom}
-        </p>
-        <p className="mt-3 whitespace-pre-wrap text-lg">{k.message}</p>
-        {k.replyTo && <p className="mt-3 text-sm text-muted">Reply to: {k.replyTo}</p>}
-      </section>
-
-      <section aria-label="Decoded refund request" className="space-y-1 font-mono text-sm">
-        <p>Status: {k.status}</p>
-        <p>
-          Refund request #{k.refundTxId ?? '–'}: {fmt(r, k.amount)} from vault{' '}
-          <a className="underline" href={explorerAddress(r, r.vault)}>
-            {short(r.vault)}
-          </a>{' '}
-          to{' '}
-          <a className="underline" href={explorerAddress(r, k.sender)}>
-            {short(k.sender)}
-          </a>{' '}
-          (the payer)
-        </p>
-        {k.releaseTime && pendingRefund && (
-          <p>
-            Time lock:{' '}
-            {k.releaseTime > now ? `blocked until ${new Date(k.releaseTime * 1000).toLocaleString()}` : 'passed'}.
-            Signed decisions below are not time-locked.
-          </p>
-        )}
-        {k.paymentTx && (
-          <p>
-            <a className="underline" href={explorerTx(r, k.paymentTx)}>
-              Payment tx
-            </a>
-          </p>
-        )}
-        {k.refundRequestTx && (
-          <p>
-            <a className="underline" href={explorerTx(r, k.refundRequestTx)}>
-              Refund request tx
-            </a>
-          </p>
-        )}
-        {k.actionTxs.map((h, i) => (
-          <p key={h}>
-            <a className="underline" href={explorerTx(r, h)}>
-              Owner action tx {i + 1}
-            </a>
-          </p>
-        ))}
-        {k.reply && <p>Your reply: {k.reply}</p>}
-      </section>
+      <figure className="panel mt-6 p-5">
+        <figcaption className="text-[0.875rem] break-words text-muted">
+          From {k.fromName ? `${k.fromName}, ` : ''}
+          {k.senderEns ? (
+            <>
+              <strong className="font-semibold text-moss">{k.senderEns}</strong> (ENS name verified against the payer)
+            </>
+          ) : (
+            k.claimedFrom
+          )}
+        </figcaption>
+        <p className="mt-3 text-lg whitespace-pre-wrap">{k.message}</p>
+        {k.replyTo && <p className="mt-3 text-[0.9375rem] break-words text-muted">Reply to: {k.replyTo}</p>}
+      </figure>
 
       {(pendingRefund || replying) && (
-        <section className="space-y-4">
-          {pendingRefund && (
-            <button
-              disabled={!!busy}
-              onClick={() => decide('ignore')}
-              className="w-full rounded-lg border border-ink px-4 py-3 text-left hover:bg-ink hover:text-paper focus-visible:outline-2 disabled:opacity-50"
-            >
-              <span className="font-semibold">Ignore</span> — refund {fmt(r, k.amount)} to the sender now (1 signature)
-            </button>
-          )}
-          <div className="space-y-2">
-            <label htmlFor="reply" className="block text-sm font-semibold">
+        <section aria-labelledby="decide" className="mt-8 space-y-5">
+          <h2 id="decide" className="sr-only">
+            Your decision
+          </h2>
+          <div>
+            <label htmlFor="reply" className="block font-semibold">
               Reply and keep the fee
             </label>
             <textarea
@@ -185,43 +148,101 @@ export default function Approve() {
               rows={3}
               value={reply}
               onChange={(e) => setReply(e.target.value)}
-              className="w-full rounded-lg border border-ink/30 bg-white p-3"
+              placeholder="Your answer goes to the sender"
+              className="field mt-1.5 resize-y"
             />
             <button
               disabled={!!busy || !(reply || k.reply)?.trim()}
               onClick={() => decide('reply')}
-              className="w-full rounded-lg bg-door px-4 py-3 text-left text-paper hover:opacity-90 focus-visible:outline-2 disabled:opacity-50"
+              className="btn btn-door mt-3 w-full flex-col items-start gap-0.5 py-3.5 text-left"
             >
-              {replying ? (
-                <>
-                  <span className="font-semibold">Finish reply</span> — the refund is cancelled; release{' '}
-                  {fmt(r, k.amount)} to you (1 signature)
-                </>
-              ) : (
-                <>
-                  <span className="font-semibold">Reply</span> — cancel the refund and release {fmt(r, k.amount)} to you
-                  (2 signatures)
-                </>
-              )}
+              <span className="text-[1.0625rem]">{replying ? 'Finish reply' : 'Reply'}</span>
+              <span className="text-[0.875rem] font-normal opacity-90">
+                {replying
+                  ? `The refund is cancelled; release ${amount} to you (1 signature)`
+                  : `Cancel the refund and release ${amount} to you (2 signatures)`}
+              </span>
             </button>
           </div>
+          {pendingRefund && (
+            <button
+              disabled={!!busy}
+              onClick={() => decide('ignore')}
+              className="btn btn-ghost w-full flex-col items-start gap-0.5 py-3.5 text-left"
+            >
+              <span className="text-[1.0625rem]">Ignore</span>
+              <span className="text-[0.875rem] font-normal opacity-80">
+                Refund {amount} to the sender now (1 signature)
+              </span>
+            </button>
+          )}
         </section>
       )}
 
-      <div aria-live="polite" className="text-sm">
+      <div aria-live="polite" className="mt-5 space-y-2 text-[0.9375rem]">
         {wallet && <p className="text-muted">Wallet {short(wallet.account.address)}</p>}
-        {busy && <p>{busy}</p>}
+        {busy && (
+          <p className="flex items-center gap-2">
+            <span
+              className="size-3 animate-spin rounded-full border-2 border-door border-t-transparent"
+              aria-hidden="true"
+            />
+            {busy}
+          </p>
+        )}
         {error && (
-          <p role="alert" className="text-door">
+          <p role="alert" className="rounded-lg border border-door/40 bg-door/5 p-3.5 text-door-deep">
             {error}
           </p>
         )}
         {result && (
-          <p>
+          <p className="rounded-lg border border-moss/40 bg-moss/8 p-3.5 text-moss">
             Done: {result.status}. {result.txs.length} transaction(s) broadcast.
           </p>
         )}
       </div>
-    </div>
+
+      <section aria-label="Decoded refund request" className="mt-10 border-t border-ink/15 pt-6 text-[0.9375rem]">
+        <h2 className="font-semibold">On chain</h2>
+        <dl className="mt-3 grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-4 gap-y-2">
+          <dt className="text-muted">Refund</dt>
+          <dd>
+            #{k.refundTxId ?? '–'}: {amount} from vault <Tx href={explorerAddress(r, r.vault)}>{short(r.vault)}</Tx> to
+            the payer <Tx href={explorerAddress(r, k.sender)}>{short(k.sender)}</Tx>
+          </dd>
+          {k.releaseTime && pendingRefund && (
+            <>
+              <dt className="text-muted">Time lock</dt>
+              <dd>
+                {k.releaseTime > now ? (
+                  <>
+                    Blocked until {new Date(k.releaseTime * 1000).toLocaleString()} (<Countdown until={k.releaseTime} />
+                    ). Your signed decision is not time-locked.
+                  </>
+                ) : (
+                  'Passed.'
+                )}
+              </dd>
+            </>
+          )}
+          <dt className="text-muted">Transactions</dt>
+          <dd className="flex flex-wrap gap-x-4 gap-y-1">
+            {k.paymentTx && <Tx href={explorerTx(r, k.paymentTx)}>Payment</Tx>}
+            {k.refundRequestTx && <Tx href={explorerTx(r, k.refundRequestTx)}>Refund request</Tx>}
+            {k.actionTxs.map((h, i) => (
+              <Tx key={h} href={explorerTx(r, h)}>
+                Owner action {i + 1}
+              </Tx>
+            ))}
+          </dd>
+          {k.reply && (
+            <>
+              <dt className="text-muted">Your reply</dt>
+              <dd className="whitespace-pre-wrap">{k.reply}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+    </Narrow>
   )
 }
