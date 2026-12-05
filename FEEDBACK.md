@@ -20,3 +20,10 @@ Notes on sponsor tools and docs (VERIFY results that differed from the spec, bug
 - **Doc inconsistency on signing.** The meta-transactions page recommends `signMessage({ message: { raw: digest } })`, which in viem adds the EIP-191 prefix; SDK core patterns says never to do that and to use `signMetaTransactionWithWallet` (EIP-712 typed data). We follow core patterns: the doorman builds the typed data with `buildTypedData`, the phone signs it with `eth_signTypedData_v4`, and `createSignedMetaTransactionWithSignature` verifies the signer before broadcast.
 - **Gates.** A step needs a grant on the execution selector *and* on the handler selector. `flowReadiness()` (SDK) is the one-call probe for the execution-selector side; we use it in `pnpm check-vault`.
 - **Two owner signatures in one action (Reply = cancel + release)** need consecutive nonces from the same signer and in-order submission; `createMetaTxParams` reads the current nonce only, so the second payload's nonce is set to `nonce + 1` by us.
+
+## Uniswap VERIFY results (Issue 9), checked 2026-12-05
+
+- **Testnet support.** The Uniswap API supported-chains page lists Base Sepolia (84532), Ethereum Sepolia and Unichain Sepolia as API-accessible testnets (only Sepolia and Unichain Sepolia are in the web app). UniswapX is not available on testnets, so routing is CLASSIC.
+- **Auth.** `POST https://trade-api.gateway.uniswap.org/v1/quote` without `x-api-key` returns `401 Unauthorized` ("Unauthenticated api key or session"), so a dashboard key is required even for testnet quotes.
+- **Flow used.** Native ETH as `tokenIn` (`0x000…0`) with `EXACT_OUTPUT` = the missing token amount: no approval and no Permit2 signature; the quote response's `swapTransaction` is used directly when present, otherwise `/swap` with `{ quote }`.
+- Whether a Base Sepolia ETH→USDC route has liquidity is not known until a keyed quote runs (see MANUAL_STEPS step 11).

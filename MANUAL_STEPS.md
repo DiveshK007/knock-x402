@@ -139,3 +139,16 @@ pnpm mcp:config     # prints the "mcpServers" entry with this machine's absolute
 Paste it into `~/Library/Application Support/Claude/claude_desktop_config.json` (merge with any existing `mcpServers`), restart Claude Desktop, and ask: *"Knock on <yourname>.eth with the message: hello from Claude"*. It pays from `SENDER_KEY` (read from the repo `.env`); set `MCP_MAX_PRICE` to cap what an agent may spend per knock. Phone should buzz; approve with Ignore/Reply.
 
 Fresh-machine check: clone, `pnpm install`, copy only `SENDER_KEY` (and RPCs) into `.env`, run `pnpm cli resolve <yourname>.eth` and the MCP entry above.
+
+## 11. Uniswap spike (Issue 9, go/no-go)
+
+1. Create an API key at https://developers.uniswap.org/dashboard → `UNISWAP_API_KEY` in `.env` (never in the web app).
+2. Give `SENDER_KEY` a little Base Sepolia ETH (step 2 faucet).
+
+```sh
+pnpm swap-test        # quote ETH -> exactly knock.price of the ENS token, swap, prints quote id + swap tx
+pnpm proof            # adds it to docs/proof.md
+```
+
+With the key set, `pnpm cli send` and the MCP tool also top up automatically when the sender's USDC is short.
+**Go/no-go (spec):** if no real swap tx by the deadline (e.g. the API finds no Base Sepolia route), remove `UNISWAP_API_KEY`, leave `swap.ts` unused, and submit ENS + ParticleCS only. Note the outcome in FEEDBACK.md and BLOCKERS.md.

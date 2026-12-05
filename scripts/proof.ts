@@ -22,6 +22,8 @@ const explorer = chainById(c.chainId)?.blockExplorers?.default.url
 const feed = (await (await fetch(c.endpoint.replace(/\/knock$/, '/knocks'))).json()) as FeedKnock[]
 const negPath = new URL('../docs/negative-test.json', import.meta.url)
 const neg = existsSync(negPath) ? JSON.parse(readFileSync(negPath, 'utf8')) : undefined
+const swapPath = new URL('../docs/swap-test.json', import.meta.url)
+const swap = existsSync(swapPath) ? JSON.parse(readFileSync(swapPath, 'utf8')) : undefined
 const link = (h: string | null) => (h ? `[${h.slice(0, 10)}…](${txUrl(c.chainId, h)})` : '–')
 
 const md = `# Proof
@@ -50,6 +52,10 @@ ${feed
 ## Rejected action (Issue 5)
 
 ${neg ? `Doorman tried to pay itself ${neg.amount} base units from the vault: reverted ${link(neg.hash)} (\`${neg.error}\`). Vault balance before ${neg.balanceBefore}, after ${neg.balanceAfter}.` : 'Not run yet: `pnpm negative-test`.'}
+
+## Uniswap top-up (Issue 9)
+
+${swap ? `Quote \`${swap.quoteId}\`, swap ${link(swap.hash)}.` : 'Not run: `pnpm swap-test` (optional).'}
 `
 writeFileSync(new URL('../docs/proof.md', import.meta.url), md)
 console.log(`docs/proof.md: ${feed.length} knocks${neg ? ', negative test included' : ''}`)

@@ -17,6 +17,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 | 6 Owner phone approval | `/approve/<id>`: Ignore = owner-signed approval of the queued refund; Reply = owner-signed cancel + one-signature release to the owner. The doorman prepares the payloads, the phone signs EIP-712 typed data, the doorman verifies and broadcasts |
 | 7 Web knock form + feed | `pnpm web`: knock any name (`?name=`), browser wallet signs the x402 payment, public feed with tx links (text only if replied and opted in), faucet links. Deploy steps in MANUAL_STEPS |
 | 8 MCP server | `packages/mcp`: stdio tool `knock({ name, message })` via the SDK; `pnpm mcp:config` prints the Claude Desktop entry; stdio round-trip test passes |
+| 9 Uniswap spike | `packages/sdk/swap.ts`: if the sender lacks the token, quote native ETH → exact missing amount via the Uniswap API (Base Sepolia is API-supported), swap, then pay. Go/no-go waits on an API key (`pnpm swap-test`) |
 
 ## How it resolves
 

@@ -11,3 +11,4 @@ Built with Claude Code (Claude Opus 5.5) following [prompts/knock-spec.md](promp
 - Issue 6 (owner approval): apps/doorman/approve.ts, app.ts, index.ts, doorman.test.ts; packages/sdk/json.ts, json.test.ts; apps/web (next.config.ts, tsconfig.json, app/layout.tsx, app/lib.ts, app/globals.css, app/approve/[id]/page.tsx); .env.example, MANUAL_STEPS.md, README.md.
 - Issue 7 (web form + feed + deploy prep): apps/web/app/page.tsx; package.json (packageManager, web script); MANUAL_STEPS.md, README.md.
 - Issue 8 (MCP): packages/mcp/index.ts, mcp.test.ts; scripts/mcp-config.ts; .env.example, MANUAL_STEPS.md, README.md.
+- Issue 9 (Uniswap spike): packages/sdk/swap.ts; packages/cli/index.ts, packages/mcp/index.ts (top-up); scripts/swap-test.ts, scripts/proof.ts; .env.example, FEEDBACK.md, MANUAL_STEPS.md, README.md.

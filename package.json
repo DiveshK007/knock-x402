@@ -17,7 +17,8 @@
     "proof": "tsx scripts/proof.ts",
     "negative-test": "tsx scripts/negative-test.ts",
     "web": "pnpm --filter @knock/web dev",
-    "mcp:config": "tsx scripts/mcp-config.ts"
+    "mcp:config": "tsx scripts/mcp-config.ts",
+    "swap-test": "tsx scripts/swap-test.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
