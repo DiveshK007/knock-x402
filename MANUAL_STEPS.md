@@ -88,3 +88,14 @@ pnpm proof                            # writes docs/proof.md with the payment an
 ```
 
 Check in https://bloxchain.app → your account → **Approvals**: the refund shows **Blocked** (time lock running).
+
+## 7. Rejected action (Issue 5)
+
+Needs: vault configured (step 5), at least one knock paid into it (step 6), doorman funded with Base Sepolia ETH.
+
+```sh
+pnpm negative-test   # doorman signs + broadcasts a One-signature transfer of the vault's USDC to itself
+pnpm proof           # adds the reverted tx to docs/proof.md
+```
+
+Expected: `reverted: https://sepolia.basescan.org/tx/0x… (NoPermission)` and an unchanged vault balance. Paste the hash into README "Proof" if you want it above the fold (it is already in docs/proof.md).

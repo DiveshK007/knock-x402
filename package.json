@@ -14,7 +14,8 @@
     "replay-test": "tsx scripts/replay-test.ts",
     "doorman": "pnpm --filter @knock/doorman start",
     "check-vault": "tsx scripts/check-vault.ts",
-    "proof": "tsx scripts/proof.ts"
+    "proof": "tsx scripts/proof.ts",
+    "negative-test": "tsx scripts/negative-test.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

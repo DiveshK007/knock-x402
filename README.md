@@ -13,6 +13,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 | 2 x402 doorman + CLI | code done, no-funds checks pass (`pnpm --filter @knock/doorman test`); paid run waits on a funded sender |
 | 3 Bloxchain vault | `pnpm check-vault` verifies the on-chain policy; deploy and role setup are done by the owner's phone in the Platform |
 | 4 Vault + delayed refund + Telegram | doorman files `executeWithTimeLock` (vault → payer) after settlement, stores the ledger txId, notifies Telegram; `pnpm proof` writes [docs/proof.md](docs/proof.md) from live data |
+| 5 Rejected action | `pnpm negative-test`: the doorman signs and broadcasts a transfer of vault USDC to itself; it is mined and reverts (no signing step on its role), balance unchanged |
 
 ## How it resolves
 
