@@ -1,0 +1,7 @@
+{
+  "hash": "0x4a16684f90c45012927235970ca579342c92c12b9acfcb0b563c9560abe7d4db",
+  "error": "SignerNotAuthorized",
+  "amount": "200000",
+  "balanceBefore": "200000",
+  "balanceAfter": "200000"
+}
