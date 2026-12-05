@@ -11,5 +11,9 @@ if (existsSync(rootEnv))
 const nextConfig: NextConfig = {
   // Source: node_modules/next/dist/docs/app/getting-started/css.md (Tailwind via Turbopack loader)
   turbopack: { rules: { '*.css': { loaders: ['@tailwindcss/turbopack'] } } },
+  // ERC-8004 agentURI convention: the agent registration file lives under /.well-known on the agent's domain.
+  async rewrites() {
+    return [{ source: '/.well-known/agent-registration.json', destination: '/api/agent-registration' }]
+  },
 }
 export default nextConfig
