@@ -110,14 +110,14 @@ Details in [SECURITY.md](SECURITY.md).
 - The doorman key can only **request** transfers (time-locked) and **broadcast** owner-signed payloads. It holds no approve, cancel or signing step, which `pnpm check-vault` checks and `pnpm negative-test` proves on chain.
 - Owner signatures expire after 5 minutes (contract-enforced deadline) and use the signer's current nonce; a One-signature release is built against the current `txCounter`.
 - The allowlist pins the USDC contract, not the recipient, so the owner reviews the recipient in the wallet prompt before signing.
-- One x402 payment buys one knock: the EIP-3009 nonce is UNIQUE in SQLite and a replay is refused before settlement.
+- One x402 payment buys one knock: the EIP-3009 nonce is UNIQUE in SQLite and a replay is refused before settlement. A failed settle never drops a payment: `reconcile()` checks the authorization on chain and finishes delivery after crashes or timeouts.
 
 ## Honest limits
 
 - Testnets only (Sepolia for ENS, Base Sepolia for payments and the vault); payers in the demo are classmates.
 - The doorman is a single trusted service with a hot key and a SQLite file; if it is down, knocks cannot be paid or decided (funds stay safe in the vault).
 - The approve page uses the wallet the browser injects (open it in the wallet app's browser); WalletConnect is not wired.
-- Reply's release is built against the current `txCounter`; a refund request landing between preparing and submitting invalidates it, and the owner taps Reply again.
+- Reply's release is built against the current `txCounter`; a refund request landing between preparing and submitting invalidates it. The owner taps Reply again: the page reads the refund's on-chain state and offers only what is left (release only, if the cancel already landed).
 - Silent knocks are not auto-refunded: after the 1-day lock, the owner still approves (or ignores) them.
 - The Uniswap top-up depends on a Base Sepolia ETH/USDC route existing for the API; see MANUAL_STEPS step 11.
 

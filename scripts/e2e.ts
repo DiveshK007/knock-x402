@@ -156,7 +156,17 @@ type Knock = {
   actionTxs: string[]
   sender: string
 }
-type FeedKnock = { id: string; status: string; message?: string; reply?: string }
+type FeedKnock = { id?: string; paymentTx: string | null; status: string; message?: string; reply?: string }
+// The feed carries no knock ids (they are approve-link capabilities): find an entry by its payment tx.
+async function feedEntry(id: string) {
+  const { paymentTx } = await api<Knock & { paymentTx: string }>(`/knocks/${id}`)
+  const feed = await api<FeedKnock[]>('/knocks')
+  assert.ok(
+    feed.every((f) => f.id === undefined),
+    'feed must not expose knock ids',
+  )
+  return feed.find((f) => f.paymentTx === paymentTx)
+}
 const delivered = (id: string) =>
   until(`knock ${id} DELIVERED`, async () => {
     const k = await api<Knock>(`/knocks/${id}`)
@@ -164,13 +174,13 @@ const delivered = (id: string) =>
   })
 // The approve page's decide(): prepare -> wallet signs each typed data -> submit.
 async function decide(id: string, action: 'ignore' | 'reply', reply?: string) {
-  const { typedData } = await api<{ typedData: TypedData[] }>(`/knocks/${id}/prepare`, {
+  const { token, typedData } = await api<{ token: string; typedData: TypedData[] }>(`/knocks/${id}/prepare`, {
     action,
     owner: owner.address,
   })
   const signatures: Hex[] = []
   for (const td of typedData) signatures.push(await ownerWallet.signTypedData({ ...td, account: owner } as TypedData))
-  return api<{ status: string; txs: Hex[] }>(`/knocks/${id}/submit`, { action, signatures, reply })
+  return api<{ status: string; txs: Hex[] }>(`/knocks/${id}/submit`, { token, signatures, reply })
 }
 
 const proofPath = join(root, 'docs/proof.md')
@@ -323,10 +333,9 @@ try {
     assert.equal(replied.txs.length, 2, 'cancel + release')
     assert.equal(await usdc(owner.address), PRICE, 'owner received the fee')
     assert.equal(await usdc(vault), 0n)
-    const feed = await api<FeedKnock[]>('/knocks')
-    const shown = feed.find((k) => k.id === second)
+    const shown = await feedEntry(second)
     assert.deepEqual([shown?.status, shown?.message, shown?.reply], ['REPLIED', 'hello in public', 'thanks, talk soon'])
-    assert.equal(feed.find((k) => k.id === first)?.message, undefined, 'refunded knock text stays private')
+    assert.equal((await feedEntry(first))?.message, undefined, 'refunded knock text stays private')
   })
 
   await step('8a. scripts/check-vault.ts', async () => {
@@ -373,7 +382,7 @@ try {
 
   await step('8d. Reply to a non-public knock: feed hides its text', async () => {
     assert.equal((await decide(third, 'reply', 'private reply')).status, 'REPLIED')
-    const k = (await api<FeedKnock[]>('/knocks')).find((x) => x.id === third)
+    const k = await feedEntry(third)
     assert.equal(k?.status, 'REPLIED')
     assert.equal(k?.message, undefined)
     assert.equal(await usdc(owner.address), 2n * PRICE)
@@ -386,8 +395,13 @@ try {
       [first, 'REFUNDED'],
       [second, 'REPLIED'],
       [third, 'REPLIED'],
-    ])
-      assert.ok(md.includes(`| ${id.slice(0, 8)} | ${status} |`), `proof lists ${id} ${status}`)
+    ]) {
+      // proof.md is built from the public feed, which carries payment txs but no knock ids.
+      const { paymentTx } = await api<Knock & { paymentTx: string }>(`/knocks/${id}`)
+      const row = md.split('\n').find((l) => l.includes(paymentTx.slice(0, 10)))
+      assert.ok(row?.includes(`| ${status} |`), `proof lists knock ${id} (${paymentTx.slice(0, 10)}) as ${status}`)
+      assert.ok(!md.includes(id), 'proof never prints a knock id (approve-link capability)')
+    }
     assert.match(md, /Doorman tried to pay itself .* reverted/)
     assert.ok(md.includes(vault), 'proof shows the vault')
   })

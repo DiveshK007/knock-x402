@@ -35,6 +35,7 @@ import {
   roleConfigBatchExecutionParams,
   txActionName,
   txIdFromReceipt,
+  txStatusName,
   type GuardConfigAction,
   type MetaTransaction,
   type RoleConfigAction,
@@ -54,6 +55,7 @@ import {
   type Chain,
   type Hex,
   type LocalAccount,
+  type TransactionReceipt,
   type TypedDataDefinition,
 } from 'viem'
 
@@ -172,6 +174,11 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
   }
   const transferParams = (to: Address, amount: bigint) =>
     encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [to, amount]) // arguments only, no selector
+  const requestFromReceipt = async (hash: Hex, receipt: TransactionReceipt) => {
+    const txId = txIdFromReceipt(receipt, { address: o.address })
+    if (txId === undefined) throw new Error(`no Bloxchain TransactionEvent in ${hash}`)
+    return { txId, hash, releaseTime: (await guard.getTransaction(txId)).releaseTime }
+  }
 
   // One owner payload. `i` offsets the signer nonce so several payloads can be signed together and submitted in order.
   async function buildMeta(owner: Address, i: number, handler: Hex, action: TxAction, tx: { txId: bigint } | NewCall) {
@@ -220,7 +227,8 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
     guard,
 
     /** Delayed release, step 1: queue vault -> `to` (time-locked). Returns the ledger txId and release time. */
-    requestTransfer: (token: Address, to: Address, amount: bigint) =>
+    // `onSent` gets the hash as soon as it is broadcast, so a crash before the receipt can be recovered from it.
+    requestTransfer: (token: Address, to: Address, amount: bigint, onSent?: (hash: Hex) => void) =>
       serial(async () => {
         const res = await guard.executeWithTimeLock(
           token,
@@ -231,12 +239,19 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
           ERC20_TRANSFER_OPERATION,
           from,
         )
-        const receipt = await guard.waitForTransactionAndAssertInner(res)
-        const txId = txIdFromReceipt(receipt, { address: o.address })
-        if (txId === undefined) throw new Error(`no Bloxchain TransactionEvent in ${res.hash}`)
-        const record = await guard.getTransaction(txId)
-        return { txId, hash: res.hash, releaseTime: record.releaseTime }
+        onSent?.(res.hash)
+        return requestFromReceipt(res.hash, await guard.waitForTransactionAndAssertInner(res))
       }),
+
+    /** A refund request broadcast earlier: its txId if it landed, undefined if it reverted or never made it on chain. */
+    async recoverRequest(hash: Hex) {
+      if (!(await publicClient.getTransaction({ hash }).catch(() => null))) return undefined // dropped
+      const receipt = await publicClient.waitForTransactionReceipt({ hash })
+      return receipt.status === 'success' ? requestFromReceipt(hash, receipt) : undefined
+    },
+
+    /** On-chain status name of a ledger record: PENDING, COMPLETED, CANCELLED, FAILED, ... */
+    recordStatus: async (txId: bigint) => txStatusName((await guard.getTransaction(txId)).status),
 
     /**
      * Unsigned owner meta-transactions plus the EIP-712 typed data the owner's wallet signs.
@@ -349,7 +364,7 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
     },
 
     /** Checks the owner's signature against the contract digest, then broadcasts through the matching handler. */
-    submit: (unsigned: MetaTransaction, signature: Hex) =>
+    submit: (unsigned: MetaTransaction, signature: Hex, onSent?: (hash: Hex) => void) =>
       serial(async () => {
         const signed = await signer.createSignedMetaTransactionWithSignature(unsigned, signature)
         const h = signed.params.handlerSelector
@@ -363,6 +378,7 @@ export function openVault(o: { address: Address; chain: Chain; account: LocalAcc
                 : h === RBAC_SEL.ROLE_CONFIG_BATCH_META_SELECTOR
                   ? await rbac.roleConfigBatchRequestAndApprove(signed, { ...from, gas: ROLE_BATCH_GAS })
                   : await guard.requestAndApproveExecution(signed, from)
+        onSent?.(res.hash)
         const receipt = await guard.waitForTransactionAndAssertInner(res)
         return { hash: res.hash, txId: txIdFromReceipt(receipt, { address: o.address }) }
       }),

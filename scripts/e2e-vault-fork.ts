@@ -160,12 +160,12 @@ try {
     return r.txId
   }
   const prepare = (id: string, action: string, who: Address = owner.address) =>
-    api<{ typedData: unknown[] }>(`/knocks/${id}/prepare`, { action, owner: who })
+    api<{ token: string; typedData: unknown[] }>(`/knocks/${id}/prepare`, { action, owner: who })
   const decide = async (id: string, action: 'ignore' | 'reply', reply?: string) => {
-    const { typedData } = await prepare(id, action)
+    const { token, typedData } = await prepare(id, action)
     const signatures = []
     for (const t of typedData) signatures.push(await sign(t))
-    return api<{ status: string; txs: Hex[] }>(`/knocks/${id}/submit`, { action, signatures, reply })
+    return api<{ status: string; txs: Hex[] }>(`/knocks/${id}/submit`, { token, signatures, reply })
   }
   const status = (id: string) =>
     (db.prepare('SELECT status FROM knocks WHERE id = ?').get(id) as { status: string }).status
@@ -193,6 +193,37 @@ try {
   ok((await vault.guard.getTransaction(replyTx)).status === TxStatus.CANCELLED, 'refund record CANCELLED')
   ok((await usdc(owner.address)) === ownerBefore + PRICE, 'owner balance +0.10 USDC')
 
+  // 5b. Recovery: the chain moved but the DB did not (receipt wait failed / crash). Next steps come from chain state.
+  // Ignore landed, DB still DELIVERED -> prepare marks it REFUNDED and offers nothing (no second payout).
+  const lostIgnoreTx = await knock('lost-ignore')
+  const [lostApprove] = await vault.prepare(owner.address, [{ kind: 'approve', txId: lostIgnoreTx }])
+  await vault.submit(lostApprove.unsigned, await sign(lostApprove.typedData))
+  const lostIgnoreErr = await refused(prepare('lost-ignore', 'ignore'))
+  ok(
+    lostIgnoreErr?.includes('already refunded') && status('lost-ignore') === 'REFUNDED',
+    `landed Ignore recovered (${lostIgnoreErr})`,
+  )
+  // Cancel landed, release never sent -> Reply offers only the release; Ignore is refused.
+  const lostCancelTx = await knock('lost-cancel')
+  const [lostCancel] = await vault.prepare(owner.address, [{ kind: 'cancel', txId: lostCancelTx }])
+  await vault.submit(lostCancel.unsigned, await sign(lostCancel.typedData))
+  ok(
+    (await refused(prepare('lost-cancel', 'ignore')))?.includes('cancelled'),
+    'Ignore refused once the refund is cancelled',
+  )
+  const releaseOnly = await prepare('lost-cancel', 'reply')
+  ok(releaseOnly.typedData.length === 1, 'Reply after a lost cancel prepares the release only')
+  const ownerBeforeFinish = await usdc(owner.address)
+  const finished = await decide('lost-cancel', 'reply', 'finishing the reply')
+  ok(
+    finished.status === 'REPLIED' && (await usdc(owner.address)) === ownerBeforeFinish + PRICE,
+    'release-only Reply -> REPLIED, owner +fee',
+  )
+  ok(
+    (await refused(prepare('lost-cancel', 'reply')))?.includes('already replied'),
+    'a landed release is never offered twice',
+  )
+
   // 6. Negative test (scripts/negative-test.ts): the doorman signs and broadcasts a transfer to itself.
   const vaultBefore = await usdc(address)
   const neg = await selfPay(vault, doorman, USDC, vaultBefore)
@@ -205,7 +236,7 @@ try {
   const lateSig = await sign(late.typedData[0])
   await test.increaseTime({ seconds: 360 })
   await test.mine({ blocks: 1 })
-  const lateErr = await refused(api(`/knocks/late/submit`, { action: 'ignore', signatures: [lateSig] }))
+  const lateErr = await refused(api(`/knocks/late/submit`, { token: late.token, signatures: [lateSig] }))
   ok(lateErr && status('late') === 'DELIVERED', `expired signature refused (${lateErr}), knock still DELIVERED`)
 
   // 8. After the time lock the doorman still cannot approve the refund itself; the owner can (delayed release).

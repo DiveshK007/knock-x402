@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 
-export type Status = 'VERIFIED' | 'PAID' | 'DELIVERED' | 'REFUNDED' | 'REPLIED'
+// REPLYING: the refund is cancelled on chain but the fee's release to the owner has not landed yet (retryable).
+export type Status = 'VERIFIED' | 'PAID' | 'DELIVERED' | 'REPLYING' | 'REFUNDED' | 'REPLIED'
 export type Knock = {
   id: string
   sender: string // payer address, taken from the verified payment (refunds go here)
@@ -16,6 +17,8 @@ export type Knock = {
   refundRequestTx: string | null
   releaseTime: number | null // unix seconds when the delayed refund becomes approvable
   actionTxs: string | null // JSON array of tx hashes from the owner's Ignore/Reply
+  releaseTx: string | null // the Reply's release broadcast, so a retry can see whether it already landed
+  notifiedAt: number | null // when Telegram was told (null = retry)
   reply: string | null
   public: number // 1 = sender allows message (and reply) on the public feed once replied
   createdAt: number
@@ -39,6 +42,8 @@ export function openDb(path: string) {
     refundRequestTx TEXT,
     releaseTime INTEGER,
     actionTxs TEXT,
+    releaseTx TEXT,
+    notifiedAt INTEGER,
     reply TEXT,
     public INTEGER NOT NULL DEFAULT 0,
     createdAt INTEGER NOT NULL

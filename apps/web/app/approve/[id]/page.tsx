@@ -64,10 +64,10 @@ export default function Approve() {
     if (!r || !k) return
     setError('')
     try {
-      const w = wallet ?? (await connectWallet(r.chain))
+      const w = await connectWallet(r.chain) // re-read each time: the user may have switched account or chain
       setWallet(w)
       setBusy('Preparing (reads the signer nonce and txCounter now; signatures expire in 5 minutes)…')
-      const { typedData } = await api<{ typedData: Parameters<Wallet['signTypedData']>[0][] }>(
+      const { token, typedData } = await api<{ token: string; typedData: Parameters<Wallet['signTypedData']>[0][] }>(
         `${r.api}/knocks/${id}/prepare`,
         { action, owner: w.account.address },
       )
@@ -79,14 +79,15 @@ export default function Approve() {
       setBusy('Broadcasting…')
       setResult(
         await api(`${r.api}/knocks/${id}/submit`, {
-          action,
+          token,
           signatures,
-          reply: action === 'reply' ? reply : undefined,
+          reply: action === 'reply' ? reply || k.reply : undefined,
         }),
       )
       await refresh(r)
     } catch (e) {
       setError((e as Error).message)
+      await refresh(r).catch(() => {}) // drop actions the chain no longer allows
     } finally {
       setBusy('')
     }
@@ -102,6 +103,7 @@ export default function Approve() {
 
   const now = Date.now() / 1000
   const pendingRefund = k.status === 'DELIVERED'
+  const replying = k.status === 'REPLYING' // refund cancelled on chain, fee release still to finish
   return (
     <div className="space-y-6">
       <header>
@@ -162,15 +164,17 @@ export default function Approve() {
         {k.reply && <p>Your reply: {k.reply}</p>}
       </section>
 
-      {pendingRefund && (
+      {(pendingRefund || replying) && (
         <section className="space-y-4">
-          <button
-            disabled={!!busy}
-            onClick={() => decide('ignore')}
-            className="w-full rounded-lg border border-ink px-4 py-3 text-left hover:bg-ink hover:text-paper focus-visible:outline-2 disabled:opacity-50"
-          >
-            <span className="font-semibold">Ignore</span> — refund {fmt(r, k.amount)} to the sender now (1 signature)
-          </button>
+          {pendingRefund && (
+            <button
+              disabled={!!busy}
+              onClick={() => decide('ignore')}
+              className="w-full rounded-lg border border-ink px-4 py-3 text-left hover:bg-ink hover:text-paper focus-visible:outline-2 disabled:opacity-50"
+            >
+              <span className="font-semibold">Ignore</span> — refund {fmt(r, k.amount)} to the sender now (1 signature)
+            </button>
+          )}
           <div className="space-y-2">
             <label htmlFor="reply" className="block text-sm font-semibold">
               Reply and keep the fee
@@ -184,12 +188,21 @@ export default function Approve() {
               className="w-full rounded-lg border border-ink/30 bg-white p-3"
             />
             <button
-              disabled={!!busy || !reply.trim()}
+              disabled={!!busy || !(reply || k.reply)?.trim()}
               onClick={() => decide('reply')}
               className="w-full rounded-lg bg-door px-4 py-3 text-left text-paper hover:opacity-90 focus-visible:outline-2 disabled:opacity-50"
             >
-              <span className="font-semibold">Reply</span> — cancel the refund and release {fmt(r, k.amount)} to you (2
-              signatures)
+              {replying ? (
+                <>
+                  <span className="font-semibold">Finish reply</span> — the refund is cancelled; release{' '}
+                  {fmt(r, k.amount)} to you (1 signature)
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold">Reply</span> — cancel the refund and release {fmt(r, k.amount)} to you
+                  (2 signatures)
+                </>
+              )}
             </button>
           </div>
         </section>

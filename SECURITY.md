@@ -17,23 +17,24 @@ Keys are read from `.env` (gitignored) or host env vars, never logged, never in 
 
 - The payer signs only if the 402 terms (network, asset, amount, payTo) equal the name's ENS records ([packages/sdk/knock.ts](packages/sdk/knock.ts)), so a malicious endpoint cannot raise the price or redirect funds.
 - The request body is validated before the paywall, so an invalid knock is never charged.
-- One payment buys one knock: the EIP-3009 nonce is a UNIQUE column; a replay gets `409` from the handler, which makes the middleware cancel settlement. Settled authorizations are also rejected by the facilitator.
-- A failed settlement deletes the unpaid row and the client receives `402`.
+- One payment buys one knock: the EIP-3009 nonce is a UNIQUE column. Resending a payment that already settled gets `409` from the handler, which makes the middleware cancel settlement; resending one that never settled retries settlement under the same single knock. The facilitator also rejects used authorizations (`invalid_exact_evm_nonce_already_used`).
+- A failed settle call is not proof that no money moved (timeouts, `settlement_pending`), so the knock is kept hidden (status VERIFIED) and the client gets `402`. Every minute, and at boot, `reconcile()` reads the token's `authorizationState(from, nonce)` for unsettled knocks older than the authorization's lifetime: used → the knock is paid and delivered; unused → dropped. Delivery is idempotent (a broadcast refund request is recovered from its saved hash), so a crash never strands a fee without a refund request or a Telegram notice.
 
 ## Vault decisions (Bloxchain)
 
 - Refunds are queued behind a 1-day time lock and can only go out through an owner decision.
 - Owner meta-transactions are built by the contract (`generateUnsignedMetaTransactionFor*`), signed as EIP-712 typed data on the phone, and verified against the contract digest (`createSignedMetaTransactionWithSignature`) before the doorman broadcasts. The contract re-checks signer, permission, nonce and the 5-minute deadline.
-- Prepared payloads are held server-side; the browser sends back only signatures, so it cannot swap in a different payload.
+- Prepared payloads are held server-side under a random token returned only to the preparer; the browser sends back the token and signatures, so it cannot swap in a different payload and nobody else can replace or discard the owner's preparation.
+- What the owner may sign is derived from the refund record on chain (PENDING → Ignore or cancel+release; CANCELLED → release only, unless a saved release already landed; COMPLETED → already refunded), so a lost receipt or a half-finished Reply never strands the fee and a release is never offered twice.
 - The allowlist pins the token contract, not the recipient (Bloxchain allowlists are per selector/target). **The wallet's typed-data prompt is the source of truth for what is signed**; the approve page's decoded view comes from the doorman and is a convenience.
-- The approve page and `GET /knocks/:id` are protected only by the unguessable knock id (UUID) sent to the owner's Telegram. Anyone with the link can read that knock's message; only the owner's wallet can decide it.
+- The approve page and `GET /knocks/:id` are protected only by the unguessable knock id (UUID) sent to the owner's Telegram (and returned to the sender who paid). The public feed and docs/proof.md never contain knock ids. Anyone with the link can read that knock's message; only the owner's wallet can decide it.
 
 ## Public surface
 
 - `GET /knocks` (feed) shows addresses, amounts, statuses and tx links; message and reply text only when the knock was replied to and the sender opted in (`public: true`). Covered by a test.
-- CORS is `*` without credentials: there are no cookies or sessions to steal.
+- CORS is `*` without credentials: there are no cookies or sessions to steal. Preflight requests get their requested headers echoed (the x402 client adds `Access-Control-Expose-Headers` as a request header on the paid retry).
 - Reply text is stored and shown (if opted in); it is never sent to the sender's `replyTo`, so the doorman makes no requests to user-supplied URLs.
-- The MCP tool lets an agent spend `SENDER_KEY`'s funds. Claude Desktop asks before each tool call; `MCP_MAX_PRICE` caps the price per knock.
+- The MCP tool lets an agent spend `SENDER_KEY`'s funds. Claude Desktop asks before each tool call; `MCP_MAX_PRICE` caps the price per knock and the tool pays exactly the config it checked (no second lookup). A Uniswap top-up never spends more than `SWAP_MAX_ETH` of native ETH.
 - The Uniswap API key is server-side only (CLI, MCP, scripts).
 
 ## Known gaps
