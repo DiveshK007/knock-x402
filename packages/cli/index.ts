@@ -18,9 +18,14 @@ if (cmd === 'resolve' && name) {
     if (swap) console.log(`swap     ${txUrl(config.chainId, swap.hash)} (quote ${swap.quoteId})`)
   }
   console.log(`resolved ${name} from ENS: ${config.endpoint}, ${config.price} base units on chain ${config.chainId}`)
-  const r = await knockResolved(config, { from: account.address, message: rest.join(' ') }, account, {
-    log: console.log,
-  })
+  const r = await knockResolved(
+    config,
+    { from: process.env.SENDER_ENS || account.address, message: rest.join(' ') },
+    account,
+    {
+      log: console.log,
+    },
+  )
   console.log(`${r.status}: knock ${r.id}`)
   console.log(`payment  ${r.paymentTx ? txUrl(r.config.chainId, r.paymentTx) : '(no PAYMENT-RESPONSE header)'}`)
 } else {

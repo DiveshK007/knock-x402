@@ -42,9 +42,14 @@ server.registerTool(
         if (swap) lines.push(`swap ${txUrl(c.chainId, swap.hash)}`)
       }
       // Pay the config that was checked against MCP_MAX_PRICE, not a second lookup.
-      const r = await knockResolved(c, { from: account.address, message, fromName: 'MCP agent' }, account, {
-        log: (l) => lines.push(l),
-      })
+      const r = await knockResolved(
+        c,
+        { from: process.env.SENDER_ENS || account.address, message, fromName: 'MCP agent' },
+        account,
+        {
+          log: (l) => lines.push(l),
+        },
+      )
       lines.push(`${r.status}: knock ${r.id}`)
       if (r.paymentTx) lines.push(`payment ${txUrl(r.config.chainId, r.paymentTx)}`)
       return { content: [{ type: 'text', text: lines.join('\n') }] }
