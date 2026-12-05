@@ -1,5 +1,5 @@
 'use client'
-import { KEYS, chainById, ensClient, resolveKnock, type KnockConfig } from '@knock/sdk'
+import { KEYS, ensClient, resolveKnock, type KnockConfig } from '@knock/sdk/resolve'
 import type { ClientEvmSigner } from '@x402/evm'
 import {
   createPublicClient,
@@ -23,6 +23,8 @@ export type Resolved = KnockConfig & { name: string; api: string; chain: Chain; 
 
 export async function load(name: string): Promise<Resolved> {
   const c = await resolveKnock(name, sepoliaRpc)
+  // Loaded on demand: the chain table is large and only needed once a name is resolved.
+  const { chainById } = await import('@knock/sdk/chains')
   const chain = chainById(c.chainId)
   if (!chain) throw new Error(`${name} asks for payment on chain ${c.chainId}, which this page does not know`)
   const pc = chainClient(chain)

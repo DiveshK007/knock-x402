@@ -3,15 +3,10 @@ import type { ClientEvmSigner } from '@x402/evm'
 import { ExactEvmScheme } from '@x402/evm/exact/client'
 import { decodePaymentResponseHeader, wrapFetchWithPayment, x402Client } from '@x402/fetch'
 import { isAddressEqual, type Address } from 'viem'
-import * as chains from 'viem/chains'
 import { resolveKnock, type KnockConfig } from './resolve'
 
 export type KnockInput = { from: string; message: string; fromName?: string; replyTo?: string; public?: boolean }
 export type KnockResult = { id: string; status: string; paymentTx?: string; config: KnockConfig }
-
-export const chainById = (id: number) => Object.values(chains).find((c) => c.id === id)
-export const txUrl = (chainId: number, hash: string) =>
-  `${chainById(chainId)?.blockExplorers?.default.url ?? `chain ${chainId}:`}/tx/${hash}`
 
 // Pays exactly what the name's ENS records say. The endpoint cannot change price, token, chain or recipient.
 export function payClient(config: KnockConfig, signer: ClientEvmSigner, onPay?: (amount: string) => void) {

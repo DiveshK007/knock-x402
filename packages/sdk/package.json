@@ -6,7 +6,12 @@
     ".": "./index.ts",
     "./env": "./env.ts",
     "./vault": "./vault.ts",
-    "./swap": "./swap.ts"
+    "./swap": "./swap.ts",
+    "./resolve": "./resolve.ts",
+    "./knock": "./knock.ts",
+    "./json": "./json.ts",
+    "./identity": "./identity.ts",
+    "./chains": "./chains.ts"
   },
   "scripts": {
     "build": "tsc -p .",

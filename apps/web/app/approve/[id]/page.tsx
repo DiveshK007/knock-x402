@@ -4,7 +4,7 @@
 // Reply  = sign cancel of the refund + a one-signature release of the fee to the owner.
 // The doorman prepares the payloads and broadcasts; this page only asks the wallet for EIP-712 signatures.
 // Lean on purpose: no three.js, no smooth scroll (it opens from a Telegram link on a phone).
-import { fromJson, toJson } from '@knock/sdk'
+import { fromJson, toJson } from '@knock/sdk/json'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import type { Hex } from 'viem'

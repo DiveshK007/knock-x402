@@ -16,7 +16,7 @@ import {
   type Hex,
   type WalletClient,
 } from 'viem'
-import { chainById } from './knock'
+import { chainById } from './chains'
 import type { KnockConfig } from './resolve'
 
 type Tx = { to: Hex; data: Hex; value: string; chainId: number; gasLimit?: string }

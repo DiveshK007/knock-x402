@@ -1,7 +1,7 @@
 'use client'
 // The sender's status page: where their knock (and their money) is now. Polls GET /knocks/:id every 10 s.
 // Lean on purpose: no three.js, no smooth scroll. The id is the capability; only its holder sees the message.
-import { fromJson } from '@knock/sdk'
+import { fromJson } from '@knock/sdk/json'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { defaultName, explorerAddress, explorerTx, fmt, load, short, type Knock, type Resolved } from '../../lib'

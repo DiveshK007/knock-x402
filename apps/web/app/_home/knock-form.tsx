@@ -1,7 +1,7 @@
 'use client'
 // (g) Knock from the browser. Same wiring as before: connectWallet -> x402Signer -> knock(); the wallet signs one
 // EIP-3009 authorization (no gas). The signer is wrapped only to learn when the signature is done.
-import { knock, type KnockResult } from '@knock/sdk'
+import type { KnockResult } from '@knock/sdk/knock'
 import { useEffect, useState } from 'react'
 import { connectWallet, defaultName, explorerTx, fmt, x402Signer } from '../lib'
 import type { HomeData } from './data'
@@ -39,6 +39,7 @@ export function KnockForm({ name, r, error: loadError }: HomeData) {
       const w = await connectWallet(r.chain)
       go('sign')
       const signer = x402Signer(w)
+      const { knock } = await import('@knock/sdk/knock') // x402 libraries load only when someone pays
       const res = await knock(
         r.name,
         {

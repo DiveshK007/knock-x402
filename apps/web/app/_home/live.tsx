@@ -1,7 +1,7 @@
 'use client'
 // (e) Nothing is hard-coded: every record the page used, read from ENS by this browser.
 // (f) The vault right now: its token balance read on chain, and the knocks the doorman reports.
-import { KEYS } from '@knock/sdk'
+import { KEYS } from '@knock/sdk/resolve'
 import { toCoinType } from 'viem/ens'
 import { ensApp, ensip, explorerAddress, fmt, short } from '../lib'
 import type { HomeData } from './data'
