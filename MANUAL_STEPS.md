@@ -1,8 +1,16 @@
 # Manual steps: the live run
 
-Everything else is automated and proven end to end on local forks (`pnpm e2e`). This is the short list of what needs a human, in order. **YOU** = only you can do it; **ME** = Claude runs it (or you can: every command works from the repo root).
+**Status (morning of Dec 6):** steps 1–4 and the website (5) are DONE and live: divesh.eth registered with all records, the vault deployed and configured from Phantom, Telegram connected, five real knocks paid into the vault, replay refused, negative test reverted, ERC-8004 agent #11850 linked by ENSIP-25. See [docs/proof.md](docs/proof.md).
 
-At any point, `pnpm status` checks everything and prints the next step.
+**Left for you, in order (about 30 minutes):**
+1. **Ignore + Reply (5 min):** open two of the Telegram knock links in Chrome with Phantom (the owner). On one tap **Reply** (sign twice), on another **Ignore** (sign once). Then tell Claude: it runs `pnpm proof`.
+2. **Railway (10 min):** step 6 below, so the doorman stays up without this laptop. Send Claude the Railway domain; it re-points ENS.
+3. **Optional, Uniswap prize (5 min):** step 9 below.
+4. **Optional:** Claude Desktop via MCP (step 8). `/revoke` the Telegram token in @BotFather and paste the new one into `.env` (the old one appeared in a session log).
+5. **Video (15 min):** follow [docs/DEMO.md](docs/DEMO.md).
+6. **Submit (step 10).**
+
+The detailed steps below are kept for reference.
 
 ## 1. Fund the wallets (YOU)
 
