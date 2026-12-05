@@ -1,12 +1,12 @@
 // Issue 8: stdio MCP server with one tool, knock({ name, message }), paying from SENDER_KEY.
 // Source: @modelcontextprotocol/sdk 1.32 README (McpServer.registerTool, StdioServerTransport).
 // stdout is the MCP channel: nothing here may console.log.
-import { chainById, knock, resolveKnock, txUrl } from '@knock/sdk'
+import { knockResolved, resolveKnock, txUrl } from '@knock/sdk'
 import { env } from '@knock/sdk/env'
-import { ensureBalance } from '@knock/sdk/swap'
+import { topUp } from '@knock/sdk/swap'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { createWalletClient, http, type Chain, type Hex } from 'viem'
+import type { Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { z } from 'zod'
 
@@ -37,20 +37,12 @@ server.registerTool(
         throw new Error(`${name} costs ${c.price} base units, above MCP_MAX_PRICE ${maxPrice}`)
       const lines: string[] = []
       if (process.env.UNISWAP_API_KEY) {
-        // No token? Buy exactly the missing amount with ETH on Uniswap first (Issue 9).
-        const chain: Chain | undefined = chainById(c.chainId)
-        const chainRpc = process.env.BASE_SEPOLIA_RPC_URL
-        const wallet = createWalletClient({ account, chain, transport: http(chainRpc || undefined) })
-        const swap = await ensureBalance(c, wallet, {
-          apiUrl: env('UNISWAP_API_URL'),
-          apiKey: env('UNISWAP_API_KEY'),
-          rpcUrl: chainRpc,
-          log: (l) => lines.push(l),
-        })
+        // No token? Buy exactly the missing amount with ETH on Uniswap first (Issue 9), capped by SWAP_MAX_ETH.
+        const swap = await topUp(c, account, (l) => lines.push(l))
         if (swap) lines.push(`swap ${txUrl(c.chainId, swap.hash)}`)
       }
-      const r = await knock(name, { from: account.address, message, fromName: 'MCP agent' }, account, {
-        rpcUrl,
+      // Pay the config that was checked against MCP_MAX_PRICE, not a second lookup.
+      const r = await knockResolved(c, { from: account.address, message, fromName: 'MCP agent' }, account, {
         log: (l) => lines.push(l),
       })
       lines.push(`${r.status}: knock ${r.id}`)

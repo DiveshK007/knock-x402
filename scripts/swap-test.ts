@@ -4,7 +4,7 @@ import { chainById, resolveKnock, txUrl } from '@knock/sdk'
 import { env } from '@knock/sdk/env'
 import { swapForToken } from '@knock/sdk/swap'
 import { writeFileSync } from 'node:fs'
-import { createWalletClient, http, type Chain, type Hex } from 'viem'
+import { createWalletClient, http, parseEther, type Chain, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
 const name = process.argv[2] ?? env('ENS_NAME')
@@ -16,6 +16,7 @@ const wallet = createWalletClient({ account, chain, transport: http(rpcUrl || un
 const swap = await swapForToken(config, wallet, config.price, {
   apiUrl: env('UNISWAP_API_URL'),
   apiKey: env('UNISWAP_API_KEY'),
+  maxEthIn: parseEther(process.env.SWAP_MAX_ETH || '0.01'),
   rpcUrl,
   log: console.log,
 })
