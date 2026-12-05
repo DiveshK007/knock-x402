@@ -12,6 +12,12 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 - **Proof of every live transaction** (generated from chain + doorman data): [docs/proof.md](docs/proof.md)
 - Build spec: [prompts/knock-spec.md](prompts/knock-spec.md) · [AI_USAGE.md](AI_USAGE.md) · [FEEDBACK.md](FEEDBACK.md) · [SECURITY.md](SECURITY.md)
 
+![Knock: the door knocks and opens as you scroll](docs/img/hero.png)
+
+| Live ENS records and vault, read by the browser | The scroll story on a phone |
+|---|---|
+| ![Live panel](docs/img/live-panel.png) | ![Mobile story](docs/img/mobile-story.png) |
+
 ## Live on testnets (Dec 6, 2026)
 
 | What happened | Evidence |
