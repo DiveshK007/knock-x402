@@ -2,11 +2,9 @@
 // USDC allowlisted) and ENS points at it. Read-only. Run: pnpm check-vault
 import { chainById, resolveKnock } from '@knock/sdk'
 import { env } from '@knock/sdk/env'
-import { openVault } from '@knock/sdk/vault'
+import { TIME_LOCK_SEC, openVault } from '@knock/sdk/vault'
 import { getAddress, isAddressEqual, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-
-const TIME_LOCK_SEC = 86_400n // spec: 1 day, the BasicFactory minimum
 
 const doorman = privateKeyToAccount(env('DOORMAN_KEY') as Hex) // permissioned views need a role-holding reader
 const config = await resolveKnock(env('ENS_NAME'), process.env.SEPOLIA_RPC_URL)
