@@ -307,7 +307,9 @@ try {
     assert.ok(isAddressEqual(k.sender as Address, sender.address), 'payer recorded')
     assert.equal(await usdc(vault), PRICE, 'vault holds the fee')
     assert.equal(await usdc(sender.address), FUNDING - PRICE, 'sender paid the fee')
-    assert.match(doormanOut, new RegExp(`\\[telegram not configured\\][^]*http://127.0.0.1:3000/approve/${first}`))
+    // The notice follows a bounded ENS identity lookup, so wait for it rather than checking at DELIVERED.
+    const notice = new RegExp(`\\[telegram not configured\\][^]*http://127.0.0.1:3000/approve/${first}`)
+    await until('Telegram notice logged', async () => notice.test(doormanOut) || undefined)
     return `knock ${first}, refund txId ${k.refundTxId}`
   })
 

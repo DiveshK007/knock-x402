@@ -82,7 +82,11 @@ async function deliver(k0: Knock) {
     }
     if (k.notifiedAt) return
     // ENS as the sender's identity: shown as verified only if it resolves to the wallet that paid.
-    const who = await senderIdentity(ens, k.claimedFrom, k.sender as Address).catch(() => null)
+    // Bounded: reverse lookups can wait on offchain gateways, and the owner's notice must not wait with them.
+    const who = await Promise.race([
+      senderIdentity(ens, k.claimedFrom, k.sender as Address).catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+    ])
     if (who) setSenderEns.run(who.name, k.id)
     const refundLine = k.refundTxId
       ? `Refund queued, approvable in ${untilText(k.releaseTime!)}.\n${txUrl(config.chainId, k.refundRequestTx!)}`
