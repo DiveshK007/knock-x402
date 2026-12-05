@@ -2,7 +2,7 @@
 // ENSv2 Permissioned Resolver setters take the DNS-encoded name, not a namehash.
 // Source: https://docs.ens.domains/ensv2/permissioned-resolver and https://docs.ens.domains/ensv2/tutorial-app-developers#set-records
 import { KEYS, encodeEvmAsset, ensClient } from '@knock/sdk'
-import { createWalletClient, encodeFunctionData, getAddress, http, parseAbi, toHex, type Hex } from 'viem'
+import { createWalletClient, encodeFunctionData, getAddress, http, parseAbi, toHex, zeroAddress, type Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { baseSepolia, sepolia } from 'viem/chains'
 import { normalize, packetToBytes, toCoinType } from 'viem/ens'
@@ -19,6 +19,8 @@ const rpc = process.env.SEPOLIA_RPC_URL
 const client = ensClient(rpc)
 const wallet = createWalletClient({ account, chain: sepolia, transport: http(rpc) })
 const resolver = await client.getEnsResolver({ name })
+// The Universal Resolver returns 0x0 for a name without a resolver; a call to 0x0 would "succeed" and write nothing.
+if (resolver === zeroAddress) throw new Error(`${name} has no resolver: run pnpm tsx scripts/register-ens.ts first`)
 
 const abi = parseAbi([
   'function setText(bytes name, string key, string value)',

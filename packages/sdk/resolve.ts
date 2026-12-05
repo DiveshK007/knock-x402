@@ -36,7 +36,7 @@ const urAbi = parseAbi([
 ])
 
 // viem has no ENSIP-24 helper; same Universal Resolver call getEnsText makes, with data() calldata.
-async function getEnsData(client: ReturnType<typeof ensClient>, name: string, key: string): Promise<Hex | null> {
+export async function getEnsData(client: ReturnType<typeof ensClient>, name: string, key: string): Promise<Hex | null> {
   const res = await client
     .readContract({
       address: sepolia.contracts.ensUniversalResolver.address,
