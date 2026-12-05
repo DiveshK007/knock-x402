@@ -33,7 +33,8 @@
     "facilitator": "tsx scripts/local-facilitator.ts",
     "mcp:knock": "pnpm --filter @knock/mcp exec tsx client.ts",
     "register-agent": "tsx scripts/register-agent.ts",
-    "name-agent": "tsx scripts/name-agent.ts"
+    "name-agent": "tsx scripts/name-agent.ts",
+    "knock:browser-path": "tsx scripts/browser-path-knock.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
