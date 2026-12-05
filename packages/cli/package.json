@@ -6,6 +6,7 @@
     "build": "tsc -p ."
   },
   "dependencies": {
-    "@knock/sdk": "workspace:*"
+    "@knock/sdk": "workspace:*",
+    "viem": "^2.58.10"
   }
 }

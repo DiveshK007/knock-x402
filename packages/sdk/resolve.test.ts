@@ -19,7 +19,9 @@ test('encodes like the ENSIP-31 example and round-trips 3-byte chain ids', () =>
     '0x0001000002210514833589fcd6edb6e08f4c7c32d4f71b54bda02913',
   )
   const token = '0x1111111111111111111111111111111111111111' // dummy; 11155420 needs 3 bytes
-  assert.deepEqual(parsePaymentPreference(encodeEvmAsset(11155420, token)), [{ chainType: 0, chainId: 11155420, token }])
+  assert.deepEqual(parsePaymentPreference(encodeEvmAsset(11155420, token)), [
+    { chainType: 0, chainId: 11155420, token },
+  ])
 })
 
 test('rejects the whole record if any entry is malformed', () => {

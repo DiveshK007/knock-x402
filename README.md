@@ -10,6 +10,7 @@ Work in progress for ETHGlobal. Build spec: [prompts/knock-spec.md](prompts/knoc
 |---|---|
 | 0 Scaffold | done |
 | 1 ENS records | code done: `pnpm set-records`, `pnpm cli resolve <name>`; waiting on name registration ([MANUAL_STEPS.md](MANUAL_STEPS.md)) |
+| 2 x402 doorman + CLI | code done, no-funds checks pass (`pnpm --filter @knock/doorman test`); paid run waits on a funded sender |
 
 ## How it resolves
 
@@ -21,3 +22,10 @@ A client only knows a name. `resolveKnock(name)` ([packages/sdk/resolve.ts](pack
 | price | text `knock.price` (token base units) | custom |
 | chainId, token | data `payment-preference` (ERC-7930 entries, first EVM token wins) | ENSIP-31 / ENSIP-24 |
 | vault | address for coinType `0x80000000 \| chainId` | ENSIP-11 |
+
+## How a knock is paid (x402 v2)
+
+1. `knock send <name> "<msg>"` resolves the name (above) and POSTs to the endpoint.
+2. The doorman ([apps/doorman](apps/doorman)) answers `402` with requirements built from its *own* ENS records, read at boot: network `eip155:<chainId>`, asset, amount = `knock.price`, payTo = the vault address.
+3. The client signs an EIP-3009 `transferWithAuthorization` only if those terms equal the ENS records ([packages/sdk/knock.ts](packages/sdk/knock.ts)), and retries.
+4. The public facilitator (`https://x402.org/facilitator`) verifies; the doorman stores the knock keyed by the authorization nonce (UNIQUE, so a replayed payment gets 409 and is never settled twice); the facilitator settles; the response carries the Base Sepolia tx.

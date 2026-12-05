@@ -10,7 +10,9 @@
     "cli": "tsx packages/cli/index.ts",
     "set-records": "tsx scripts/set-records.ts",
     "test": "pnpm -r test",
-    "check:literals": "sh scripts/check-literals.sh"
+    "check:literals": "sh scripts/check-literals.sh",
+    "replay-test": "tsx scripts/replay-test.ts",
+    "doorman": "pnpm --filter @knock/doorman start"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

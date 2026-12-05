@@ -11,6 +11,8 @@
     "test": "tsx --test *.test.ts"
   },
   "dependencies": {
+    "@x402/evm": "^2.33.0",
+    "@x402/fetch": "^2.33.0",
     "viem": "^2.58.10"
   }
 }

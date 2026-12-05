@@ -33,3 +33,16 @@ pnpm check:literals              # Issue 1 acceptance: no ENS-derived literals i
 ```
 
 Open `https://sepolia.app.ens.domains/<yourname>.eth` and check the records show; paste that link into README.md (Links section).
+
+## 4. Pay a knock over x402 (Issue 2)
+
+Needs: steps 1–3 done, `SENDER_KEY` holding Base Sepolia USDC, `PUBLIC_DOORMAN_URL=http://localhost:4021` when you ran `pnpm set-records`.
+
+```sh
+pnpm doorman                          # terminal 1: reads its own ENS name at boot, listens on :4021
+pnpm cli send <yourname>.eth "hello"  # terminal 2: resolve -> 402 -> sign -> 200; prints id + Basescan payment link
+pnpm replay-test                      # pays once, then resends the same signed payment: must print "OK: replayed payment rejected"
+```
+
+Paste the Basescan payment link into `docs/proof.md`.
+The no-funds checks run any time: `pnpm --filter @knock/doorman test`.
