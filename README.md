@@ -5,7 +5,8 @@ An agent only needs your ENS name: the endpoint, price, chain, token and vault a
 It pays over x402; the fee lands in a Bloxchain governed vault with a refund to the sender already queued.
 You reply from your phone and keep the fee, or ignore it and the sender is refunded at once.
 
-- **Live app:** added after deploy ([MANUAL_STEPS.md](MANUAL_STEPS.md) step 9)
+- **Live app:** https://knock-x402.vercel.app (knock on `divesh.eth`)
+- **ENS name (Sepolia):** [divesh.eth](https://sepolia.app.ens.domains/divesh.eth), registered by [scripts/register-ens.ts](scripts/register-ens.ts) ([tx](https://sepolia.etherscan.io/tx/0x3a0b9f17518d3fa5bda97e2ea0fa267466be253184933a2a4a8e93cd3118a71c))
 - **Proof (every tx link, generated from chain + doorman data):** [docs/proof.md](docs/proof.md)
 - **Build spec followed:** [prompts/knock-spec.md](prompts/knock-spec.md) · AI usage: [AI_USAGE.md](AI_USAGE.md) · Sponsor feedback: [FEEDBACK.md](FEEDBACK.md) · [SECURITY.md](SECURITY.md)
 
