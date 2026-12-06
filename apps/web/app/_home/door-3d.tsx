@@ -62,6 +62,7 @@ export default function Door3D(props: Props) {
 
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b)
 const RAP = 0.3 // seconds per rap; three raps per knock
+const RAILS = 14
 
 const easeOut = (x: number) => 1 - (1 - x) ** 3
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
@@ -194,6 +195,16 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
   const letter = useRef<THREE.Mesh>(null)
   const letterMap = useMemo(() => (label ? envelopeTexture(name, label) : null), [name, label])
   useEffect(() => () => letterMap?.dispose(), [letterMap])
+  const lamp = useRef<THREE.MeshStandardMaterial>(null)
+  // Area railings to the right of the step: one instanced draw for every baluster.
+  const rails = useRef<THREE.InstancedMesh>(null)
+  useEffect(() => {
+    const m = new THREE.Matrix4()
+    for (let i = 0; i < RAILS; i++) rails.current!.setMatrixAt(i, m.makeTranslation(0.98 + i * 0.12, 0.28, 0.62))
+    rails.current!.instanceMatrix.needsUpdate = true
+    gl.shadowMap.needsUpdate = true
+    invalidate()
+  }, [gl, invalidate])
   useEffect(() => () => plate.dispose(), [plate])
 
   // Reflections for the brass and the lacquer's clear coat.
@@ -302,11 +313,12 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
       m.rotation.set(lerp(-0.12, -Math.PI / 2, smooth(0.4, 0.72, ep)), 0, lerp(0.18, 0, a))
     }
     glass.current!.emissiveIntensity = 0.08 + k.lit * 1.5
+    lamp.current!.emissiveIntensity = 0.05 + k.lit * 2.2 // the lantern comes on with the fanlight: someone is home
     hall.current!.intensity = k.lit * 1.2 + k.open * 7 + 18 * flood
     spill.current!.intensity = k.open * 26 * (1 - smooth(0.3, 0.7, e))
     glowMat.current!.emissiveIntensity = 0.9 + 7 * flood
     gl.toneMappingExposure = 1 + 1.6 * flood
-    frame(camera as THREE.PerspectiveCamera, size.width, size.height, k.open * 0.16, (0.13 * k.turn + 0.04 * k.ppx) * (1 - e), e)
+    frame(camera as THREE.PerspectiveCamera, size.width, size.height, k.open * 0.16, (0.05 + 0.13 * k.turn + 0.04 * k.ppx) * (1 - e), e)
 
     // Shadows: redraw the map only when something that casts one has moved.
     const key = `${leaf.current!.rotation.y.toFixed(4)} ${leaf.current!.position.z.toFixed(4)} ${ring.current!.rotation.x.toFixed(3)}`
@@ -367,6 +379,7 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
 
   const stucco = <meshStandardMaterial color="#f4efe6" roughness={0.85} />
   const brass = <meshStandardMaterial color="#cda553" metalness={1} roughness={0.26} />
+  const iron = <meshStandardMaterial color="#1d1b19" metalness={0.6} roughness={0.5} />
 
   return (
     <>
@@ -412,6 +425,34 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
         <mesh position={[0, 2.26, -0.15]} rotation-x={Math.PI / 2} receiveShadow>
           <cylinderGeometry args={[0.5, 0.5, 0.3, 32, 1, true, Math.PI / 2, Math.PI]} />
           <meshStandardMaterial color="#e3d9c8" roughness={1} side={THREE.BackSide} />
+        </mesh>
+
+        {/* the street: iron area railings beside the step and a bracket lantern on the right */}
+        <instancedMesh ref={rails} args={[undefined, undefined, RAILS]} castShadow>
+          <cylinderGeometry args={[0.011, 0.011, 0.9, 8]} />
+          {iron}
+        </instancedMesh>
+        {[0.73, -0.08].map((y) => (
+          <mesh key={y} position={[0.98 + ((RAILS - 1) * 0.12) / 2, y, 0.62]} castShadow>
+            <boxGeometry args={[(RAILS - 1) * 0.12 + 0.05, 0.025, 0.025]} />
+            {iron}
+          </mesh>
+        ))}
+        <mesh position={[0.84, 2.12, 0.08]}>
+          <boxGeometry args={[0.035, 0.022, 0.16]} />
+          {iron}
+        </mesh>
+        <mesh position={[0.84, 2.05, 0.18]} castShadow>
+          <boxGeometry args={[0.1, 0.16, 0.1]} />
+          {iron}
+        </mesh>
+        <mesh position={[0.84, 2.05, 0.18]}>
+          <boxGeometry args={[0.08, 0.135, 0.105]} />
+          <meshStandardMaterial ref={lamp} color="#4a3a28" emissive="#ffc27a" emissiveIntensity={0.05} roughness={0.3} />
+        </mesh>
+        <mesh position={[0.84, 2.16, 0.18]}>
+          <coneGeometry args={[0.08, 0.06, 4, 1, false, Math.PI / 4]} />
+          {iron}
         </mesh>
 
         {/* doorcase: pilasters, capitals, entablature and cornice, arch moulding */}
