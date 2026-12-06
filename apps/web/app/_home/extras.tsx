@@ -1,42 +1,135 @@
 'use client'
 // (i) Knock any name, (j) For agents, (k) Built with.
 import { useState } from 'react'
-import { isAddress, isAddressEqual, type Address } from 'viem'
+import { KEYS, encodeEvmAsset, ensClient, getEnsData, parsePaymentPreference } from '@knock/sdk/resolve'
+import { getAddress, isAddress, isAddressEqual, type Address } from 'viem'
+import { normalize, toCoinType } from 'viem/ens'
 import { PROOF, REPO, code } from '../brand'
-import { defaultName, ensApp, explorerAddress, fmt, load, short, type Resolved } from '../lib'
+import { apiOf, defaultName, ensApp, fmt, load, short, type Resolved } from '../lib'
 import { CopyButton } from '../ui'
 import type { HomeData } from './data'
 
-// (i) Resolve any ENS name in the browser and say whether it can be knocked on.
-export function AnyName() {
+// (i) Check any ENS name record by record: what it has, what is missing, and what to set it to.
+type Row = { key: string; ok: boolean; value?: React.ReactNode; set: React.ReactNode }
+type Checked = { name: string; rows: Row[]; ready?: { price: string; chain: string; vault: string } }
+
+export function AnyName({ r: given }: Partial<HomeData> = {}) {
   const [input, setInput] = useState('')
-  const [state, setState] = useState<{ busy?: boolean; r?: Resolved; error?: string; name?: string }>({})
+  const [state, setState] = useState<{ busy?: boolean; done?: Checked; error?: string; name?: string }>({})
 
   async function check(e: React.FormEvent) {
     e.preventDefault()
-    const name = input.trim().toLowerCase()
+    let name = input.trim().toLowerCase()
     if (!name) return
+    try {
+      name = normalize(name)
+    } catch {
+      return setState({ name, error: `${name} is not a valid ENS name.` })
+    }
     setState({ busy: true, name })
     try {
-      setState({ r: await load(name), name })
+      const c = ensClient(process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || undefined)
+      const [endpoint, price, pref, ref] = await Promise.all([
+        c.getEnsText({ name, key: KEYS.endpoint }).catch(() => null),
+        c.getEnsText({ name, key: KEYS.price }).catch(() => null),
+        getEnsData(c, name, KEYS.payment).catch(() => null),
+        given ?? load(defaultName).catch(() => undefined), // reference values for "set to", read live
+      ])
+      let asset: { chainId?: number; token?: Address } | undefined
+      let prefBad = false
+      try {
+        asset = pref ? parsePaymentPreference(pref).find((x) => x.token) : undefined
+      } catch {
+        prefBad = true
+      }
+      const chainId = asset?.chainId ?? ref?.chainId
+      const [vault, up] = await Promise.all([
+        chainId
+          ? c.getEnsAddress({ name, coinType: toCoinType(chainId) }).then((a) => a && getAddress(a), () => null)
+          : null,
+        endpoint
+          ? fetch(`${apiOf(endpoint)}/health`, { cache: 'no-store', signal: AbortSignal.timeout(70_000) }).then(
+              (x) => x.ok,
+              () => false,
+            )
+          : false,
+      ])
+      const priceOk = !!price && /^\d+$/.test(price) && BigInt(price) > 0n
+      const sameToken = !!ref && !!asset?.token && isAddressEqual(asset.token, ref.token)
+      const coinType = chainId ? String(toCoinType(chainId)) : '<payment chain>'
+      const rows: Row[] = [
+        {
+          key: KEYS.endpoint,
+          ok: !!endpoint && /^https?:\/\//.test(endpoint),
+          value: endpoint,
+          set: "Text record: your doorman's URL followed by /knock. Each name runs its own doorman.",
+        },
+        {
+          key: KEYS.price,
+          ok: priceOk,
+          value: price && (priceOk && sameToken && ref ? `${price} = ${fmt(ref, price)}` : price),
+          set: ref
+            ? `Text record: the price in token base units. ${ref.name} uses ${ref.price} = ${fmt(ref, ref.price)}.`
+            : 'Text record: the price in token base units.',
+        },
+        {
+          key: KEYS.payment,
+          ok: !!asset?.token,
+          value: asset?.token
+            ? `${ref && sameToken ? ref.symbol : short(asset.token)} on chain ${asset.chainId}`
+            : prefBad
+              ? 'set, but not a valid ENSIP-31 record'
+              : pref
+                ? 'set, but names no EVM token'
+                : null,
+          set: ref ? (
+            <>
+              Data record (ENSIP-31) naming the token and chain. For {ref.symbol} on {ref.chain.name}:{' '}
+              <span className="font-mono break-all">{encodeEvmAsset(ref.chainId, ref.token)}</span>
+            </>
+          ) : (
+            'Data record (ENSIP-31) naming the token and chain.'
+          ),
+        },
+        {
+          key: `address, coinType ${coinType}`,
+          ok: !!vault,
+          value: vault && short(vault),
+          set: 'Address record (ENSIP-11) for the payment chain: your Bloxchain vault, where fees wait.',
+        },
+        {
+          key: 'doorman answers',
+          ok: up,
+          value: endpoint ? (up ? `${apiOf(endpoint)}/health` : 'no answer') : 'no endpoint to ask',
+          set: 'GET /health on the endpoint’s server. Free hosting can take a minute to wake; check again if it was asleep.',
+        },
+      ]
+      const ready =
+        rows.every((x) => x.ok) && ref && sameToken && price && vault
+          ? { price: fmt(ref, price), chain: ref.chain.name, vault: short(vault) }
+          : undefined
+      setState({ name, done: { name, rows, ready } })
     } catch (err) {
       setState({ error: (err as Error).message.split('\n')[0], name })
     }
   }
 
+  const d = state.done
+  const passing = d?.rows.filter((x) => x.ok).length ?? 0
   return (
     <section id="any" aria-labelledby="any-title" className="scroll-mt-4 border-t border-ink/15">
-      <div data-reveal className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-24">
+      <div data-reveal className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:py-24">
         <div>
-          <h2 id="any-title" className="font-display text-[clamp(2rem,4.4vw,3.25rem)]">
-            Knock on any name.
+          <h2 id="any-title" className="font-display text-[clamp(2rem,4vw,2.75rem)]">
+            Check any ENS name
           </h2>
-          <p className="mt-5 max-w-[46ch] text-lg text-ink/85">
-            Any ENS name with the three knock records can be knocked on, by this page or any agent. Type one and your
-            browser checks its records live.
+          <p className="mt-5 text-lg text-ink/85">
+            A name can receive knocks when it has four records ({KEYS.endpoint}, {KEYS.price}, {KEYS.payment} and a
+            vault address on the payment chain) and a doorman that answers. Type a name and your browser checks each
+            one.
           </p>
         </div>
-        <div>
+        <div className="min-w-0">
           <form onSubmit={check} className="flex flex-col gap-3 sm:flex-row">
             <label htmlFor="any-name" className="sr-only">
               ENS name
@@ -65,43 +158,83 @@ export function AnyName() {
             </p>
           )}
           <div aria-live="polite" className="mt-5">
-            {state.r && state.name && (
-              <div className="rounded-lg border border-moss/40 bg-moss/8 p-5">
-                <p className="font-semibold text-moss">{state.name} can be knocked on.</p>
-                <p className="mt-1.5 text-[0.9375rem]">
-                  {fmt(state.r, state.r.price)} on {state.r.chain.name}, paid into vault{' '}
-                  <a
-                    className="underline"
-                    href={explorerAddress(state.r, state.r.vault)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {short(state.r.vault)}
-                  </a>
-                  .
+            {state.busy && <p className="text-[0.9375rem] text-muted">Reading {state.name}&rsquo;s records…</p>}
+            {d && (
+              <>
+                <p className={`font-semibold ${d.ready ? 'text-moss' : ''}`}>
+                  {d.ready
+                    ? `${d.name} can receive knocks: ${d.ready.price} on ${d.ready.chain} into vault ${d.ready.vault}.`
+                    : `${d.name} can't receive knocks yet: ${passing} of ${d.rows.length} checks pass.`}
                 </p>
+                <ul className="mt-3 divide-y divide-ink/12 border-y border-ink/12">
+                  {d.rows.map((x) => (
+                    <li key={x.key} className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2 py-3">
+                      <span
+                        className={`mt-0.5 grid size-5 place-items-center rounded-full text-paper ${x.ok ? 'bg-moss' : 'bg-door'}`}
+                      >
+                        {x.ok ? <Tick /> : <Cross />}
+                        <span className="sr-only">{x.ok ? 'Set: ' : 'Missing: '}</span>
+                      </span>
+                      <div className="min-w-0 text-[0.9375rem]">
+                        <p className="font-mono text-[0.8125rem] font-semibold">{x.key}</p>
+                        <p className="mt-0.5 font-mono text-[0.8125rem] break-all text-ink/80">
+                          {x.value || <span className="font-sans text-muted">not set</span>}
+                        </p>
+                        {!x.ok && <p className="mt-1 text-ink/85">{x.set}</p>}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
                 <div className="mt-4 flex flex-wrap gap-3">
-                  <a className="btn btn-door px-4 py-2" href={`/?name=${encodeURIComponent(state.name)}#knock`}>
-                    Knock on {state.name}
-                  </a>
-                  <a className="btn btn-ghost px-4 py-2" href={ensApp(state.name)} target="_blank" rel="noreferrer">
-                    See its records
+                  {d.ready && (
+                    <a className="btn btn-door px-4 py-2" href={`/?name=${encodeURIComponent(d.name)}#knock`}>
+                      Send a knock to {d.name}
+                    </a>
+                  )}
+                  <a className="btn btn-ghost px-4 py-2" href={ensApp(d.name)} target="_blank" rel="noreferrer">
+                    {d.ready ? 'See its records' : 'Edit records in the ENS app'}
                   </a>
                 </div>
-              </div>
+                {!d.ready && (
+                  <div className="mt-6 text-[0.9375rem]">
+                    <h3 className="font-semibold">What it takes to receive knocks (about 30 minutes)</h3>
+                    <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-ink/85">
+                      <li>
+                        Deploy a Bloxchain vault: <code className="font-mono text-[0.8125rem]">pnpm setup-vault</code>{' '}
+                        (one deploy and two signatures).
+                      </li>
+                      <li>
+                        Run your own doorman: <code className="font-mono text-[0.8125rem]">apps/doorman</code> with the
+                        Dockerfile; Render&rsquo;s free tier works.
+                      </li>
+                      <li>
+                        Create a Telegram bot for the owner&rsquo;s pings:{' '}
+                        <code className="font-mono text-[0.8125rem]">pnpm telegram:setup</code>.
+                      </li>
+                      <li>
+                        Set the four records in one transaction:{' '}
+                        <code className="font-mono text-[0.8125rem]">pnpm set-records</code> (
+                        <a className="underline" href={code('scripts/set-records.ts')}>
+                          set-records.ts
+                        </a>
+                        ), or one by one in the ENS app.
+                      </li>
+                    </ol>
+                    <p className="mt-2 text-muted">
+                      Steps and settings:{' '}
+                      <a className="underline" href={`${REPO}#readme`}>
+                        README
+                      </a>
+                      .
+                    </p>
+                  </div>
+                )}
+              </>
             )}
             {state.error && state.name && (
-              <div className="rounded-lg border border-ink/20 p-5">
-                <p className="font-semibold">{state.name} cannot be knocked on yet.</p>
-                <p className="mt-1.5 text-[0.9375rem] break-words text-ink/80">{state.error}</p>
-                <p className="mt-3 text-[0.9375rem] text-muted">
-                  Own it? Set the records with{' '}
-                  <a className="underline" href={code('scripts/set-records.ts')}>
-                    scripts/set-records.ts
-                  </a>
-                  .
-                </p>
-              </div>
+              <p role="alert" className="rounded-lg border border-door/40 bg-door/5 p-4 break-words text-door-deep">
+                Could not check {state.name}: {state.error}
+              </p>
             )}
           </div>
         </div>
@@ -109,6 +242,17 @@ export function AnyName() {
     </section>
   )
 }
+
+const Tick = () => (
+  <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+    <path d="M2 6.5 5 9l5-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+)
+const Cross = () => (
+  <svg viewBox="0 0 12 12" className="size-2.5" aria-hidden="true">
+    <path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+  </svg>
+)
 
 type Probe = { status: number; ms: number; terms?: Terms; raw?: unknown; error?: string }
 type Terms = {
@@ -438,7 +582,7 @@ export function BuiltWith({ name }: HomeData) {
             Built with
           </h2>
           <a className="btn btn-ghost self-start sm:self-auto" href={PROOF}>
-            Every transaction, in docs/proof.md
+            All transactions: docs/proof.md
           </a>
         </div>
         <dl data-reveal className="mt-10 divide-y divide-ink/12 border-y border-ink/12">
