@@ -22,7 +22,7 @@ import {
   type Knock,
   type Resolved,
 } from '../lib'
-import { CopyButton, useNow } from '../ui'
+import { useNow } from '../ui'
 import type { HomeData } from './data'
 
 type Phase = 'idle' | 'connect' | 'terms' | 'sign' | 'send' | 'done'
@@ -67,6 +67,7 @@ export function KnockForm({ name, r, error: loadError }: HomeData) {
     try {
       go('connect')
       const w = await connectWallet(r.chain)
+      setWallet(true) // a wallet that injected after mount is here now
       // Read-only check before any signature: a short wallet would sign an authorization the facilitator rejects.
       // If the read itself fails (RPC hiccup), go on: the facilitator checks the balance anyway.
       const balance = await tokenBalance(r, w.account.address).catch(() => undefined)
@@ -123,7 +124,8 @@ export function KnockForm({ name, r, error: loadError }: HomeData) {
     "No browser wallet found. Install MetaMask, Rabby or Coinbase Wallet, or open this page in your phone wallet's browser."
   // Plain-language errors; the raw message stays visible underneath for anything unexpected.
   function explain(msg: string, at: Phase) {
-    if (/No wallet found/i.test(msg)) return noWallet
+    if (/No wallet found/i.test(msg))
+      return wallet === false ? 'No browser wallet found. The options are listed above the button.' : noWallet
     if (/reject|denied|cancel|4001/i.test(msg)) return 'You declined in your wallet. Nothing was paid.'
     if (/do not match the ENS records/i.test(msg))
       return `The doorman asked for terms that differ from ${r?.name ?? 'the name'}'s ENS records, so nothing was signed or paid.`
@@ -281,7 +283,7 @@ export function KnockForm({ name, r, error: loadError }: HomeData) {
               <a className="btn btn-ghost px-3.5 py-2" href={FAUCET} target="_blank" rel="noreferrer">
                 Open Circle faucet
               </a>
-              <CopyButton text={low.address} label="Copy address" />
+              <CopyAddress address={low.address} />
               <button type="button" className="btn btn-ghost px-3.5 py-2" onClick={recheck} disabled={low.checking}>
                 {low.checking ? 'Checking…' : 'Check again'}
               </button>
@@ -526,6 +528,20 @@ function Sent({ r, sent }: { r: Resolved; sent: KnockResult }) {
         </a>
       </div>
     </div>
+  )
+}
+
+function CopyAddress({ address }: { address: string }) {
+  const [state, setState] = useState('')
+  const copy = () =>
+    navigator.clipboard.writeText(address).then(
+      () => setState('Copied'),
+      () => setState('Copy failed: select the address above'), // insecure context or refused
+    )
+  return (
+    <button type="button" className="btn btn-ghost min-w-[8.5rem] px-3.5 py-2" onClick={copy} onBlur={() => setState('')}>
+      <span aria-live="polite">{state || 'Copy address'}</span>
+    </button>
   )
 }
 

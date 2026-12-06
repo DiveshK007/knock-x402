@@ -155,6 +155,7 @@ export default function Approve() {
       <Narrow>
         <div aria-busy="true">
           <p className="text-[0.9375rem] text-muted">Reading ENS and the doorman…</p>
+          {r && <DoormanStatus api={r.api} className="mt-2" />}
           <Bone className="mt-3 h-12 w-52" />
           <Bone className="mt-4 h-5 w-full max-w-sm" />
           <Bone className="mt-6 h-36 rounded-[10px]" />
