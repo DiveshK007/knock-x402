@@ -1,6 +1,7 @@
 'use client'
 // Small shared pieces for every page. Nothing here may import three.js or Lenis (the approve page stays lean).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { DoorGlyph, External, REPO } from './brand'
 import type { Status } from './lib'
 
 export function useNow(everyMs = 1000) {
@@ -29,30 +30,25 @@ export function ago(ms: number, now: number) {
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
+// One vocabulary everywhere. Marks are a small glyph plus the label (globals.css .mark-*), not pills.
 export const STATUS: Record<Status, { label: string; className: string }> = {
-  PAID: { label: 'Paid', className: 'border-ink/40 text-ink' },
-  DELIVERED: { label: 'Refund queued', className: 'border-brass/70 bg-brass/15 text-brass-ink' },
-  REPLYING: { label: 'Reply in progress', className: 'border-door/50 text-door' },
-  REFUNDED: { label: 'Refunded', className: 'border-moss/40 bg-moss/10 text-moss' },
-  REPLIED: { label: 'Replied', className: 'border-door bg-door text-paper' },
+  PAID: { label: 'Paid', className: 'mark' },
+  DELIVERED: { label: 'Awaiting reply', className: 'mark mark-pending' },
+  REPLYING: { label: 'Reply in progress', className: 'mark mark-replying' },
+  REFUNDED: { label: 'Refunded', className: 'mark mark-refunded' },
+  REPLIED: { label: 'Replied', className: 'mark mark-replied' },
 }
 
 export function StatusBadge({ status }: { status: string }) {
-  const s = STATUS[status as Status] ?? { label: status, className: 'border-ink/30' }
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[0.8125rem] font-semibold whitespace-nowrap ${s.className}`}
-    >
-      {s.label}
-    </span>
-  )
+  const s = STATUS[status as Status] ?? { label: status, className: 'mark' }
+  return <span className={s.className}>{s.label}</span>
 }
 
-// The queued refund's time lock, ticking.
+// The queued refund's time lock, ticking. It ends the wait; it does not pay anything out by itself.
 export function Countdown({ until }: { until: number }) {
   const now = useNow()
   const s = until - now / 1000
-  return s > 0 ? <span className="tabular-nums">unlocks in {left(s)}</span> : <span>time lock passed</span>
+  return s > 0 ? <span className="font-data">time lock: {left(s)} left</span> : <span>time lock over</span>
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
@@ -73,7 +69,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     <button
       type="button"
       onClick={copy}
-      className="rounded border border-paper/30 bg-ink px-2 py-1 text-xs font-semibold text-paper hover:bg-paper hover:text-ink"
+      className="min-w-[5.5rem] rounded-[2px] border border-paper/30 bg-ink px-2 py-1 text-xs font-semibold text-paper transition-colors hover:bg-paper hover:text-ink"
     >
       <span aria-live="polite">{state ?? label}</span>
     </button>
@@ -95,9 +91,76 @@ export function Tx({ href, children }: { href: string; children: React.ReactNode
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="underline decoration-ink/30 whitespace-nowrap hover:decoration-ink"
+      className="whitespace-nowrap underline"
     >
       {children}
+      <External />
     </a>
+  )
+}
+
+const NAV = [
+  ['How it works', '/#how'],
+  ['ENS records', '/#live'],
+  ['For agents', '/#agents'],
+] as const
+
+// The site header. At the top it sits on the hero; while the hero scrolls away it steps aside; after the hero it
+// comes back as a compact bar, so the sections and the knock button stay one tap away on a long page.
+export function SiteHeader() {
+  const [mode, setMode] = useState<'top' | 'hidden' | 'bar'>('top')
+  const menu = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const on = () => {
+      const y = window.scrollY
+      setMode(y < 24 ? 'top' : y < window.innerHeight * 0.9 ? 'hidden' : 'bar')
+    }
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+  const bar = mode !== 'top'
+  return (
+    <header data-mode={mode} className="site-header fixed inset-x-0 top-0 z-40">
+      <nav
+        aria-label="Site"
+        className={`mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 text-[0.9375rem] sm:px-8 ${bar ? 'py-2' : 'py-4'}`}
+      >
+        <a href="/" className="flex items-center gap-2 font-display text-xl no-underline">
+          <DoorGlyph className={bar ? 'h-5 w-auto' : 'h-6 w-auto'} />
+          Knock
+        </a>
+        <div className="flex items-center gap-5">
+          {NAV.map(([label, href]) => (
+            <a key={href} href={href} className="hidden no-underline hover:underline md:inline">
+              {label}
+            </a>
+          ))}
+          <a href={REPO} className="hidden no-underline hover:underline md:inline">
+            GitHub
+          </a>
+          <a href="/#knock" className={`btn btn-door ${bar ? 'px-3.5 py-1.5' : 'px-4 py-2'}`}>
+            Send a knock
+          </a>
+          {/* Phones: a native disclosure, keyboard reachable without script; closes when a link is followed. */}
+          <details
+            ref={menu}
+            className="relative md:hidden"
+            onClick={(e) => (e.target as HTMLElement).closest('a') && menu.current?.removeAttribute('open')}
+          >
+            <summary className="btn btn-ghost cursor-pointer px-3 py-1.5">Menu</summary>
+            <ul className="panel absolute top-full right-0 mt-2 w-56 p-2">
+              {[...NAV, ['GitHub', REPO] as const].map(([label, href]) => (
+                <li key={href}>
+                  <a href={href} className="block rounded-[2px] px-3 py-2.5 no-underline hover:bg-ink/5">
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      </nav>
+    </header>
   )
 }
