@@ -10,3 +10,4 @@ dist/
 next-env.d.ts
 .vercel
 apps/doorman/seed.json
+__pycache__/
