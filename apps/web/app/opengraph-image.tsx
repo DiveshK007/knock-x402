@@ -7,19 +7,46 @@ export const contentType = 'image/png'
 
 const name = process.env.NEXT_PUBLIC_KNOCK_NAME ?? ''
 
-export default function Image() {
+// Archivo at the site's two widths (expanded for the plate and headline, normal for the line under it). The card
+// still renders in the default font if Google Fonts can't be reached at build time.
+async function archivo(axes: string) {
+  try {
+    const css = await (await fetch(`https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@${axes}`)).text()
+    const src = css.match(/src: url\((.+?)\) format\('truetype'\)/)?.[1]
+    return src ? await (await fetch(src)).arrayBuffer() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export default async function Image() {
+  const [wide, text] = await Promise.all([archivo('125,800'), archivo('100,400')])
+  const fonts = [
+    ...(wide ? [{ name: 'Archivo Expanded', data: wide, weight: 800 as const }] : []),
+    ...(text ? [{ name: 'Archivo', data: text, weight: 400 as const }] : []),
+  ]
   const panel = { background: '#8e2b19', borderRadius: 4, boxShadow: 'inset 0 0 0 5px #a3341f' }
   return new ImageResponse(
-    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#f5f0e6', color: '#1c1915' }}>
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        background: '#f5f0e6',
+        color: '#1c1915',
+        fontFamily: 'Archivo',
+      }}
+    >
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 80px', flex: 1 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <div style={{ fontSize: 40, fontWeight: 700 }}>Knock</div>
+          <div style={{ fontSize: 40, fontWeight: 800, fontFamily: 'Archivo Expanded' }}>Knock</div>
           {name && (
             <div
               style={{
                 display: 'flex',
                 fontSize: 24,
                 fontWeight: 800,
+                fontFamily: 'Archivo Expanded',
                 color: '#3d2c0c',
                 padding: '6px 14px',
                 borderRadius: 3,
@@ -30,7 +57,16 @@ export default function Image() {
             </div>
           )}
         </div>
-        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.02, marginTop: 28, letterSpacing: -2 }}>
+        <div
+          style={{
+            fontSize: 68,
+            fontWeight: 800,
+            fontFamily: 'Archivo Expanded',
+            lineHeight: 1.02,
+            marginTop: 28,
+            letterSpacing: -2,
+          }}
+        >
           Paid messages for ENS names
         </div>
         <div style={{ fontSize: 34, marginTop: 28, color: '#4a443c', lineHeight: 1.3 }}>
@@ -78,6 +114,6 @@ export default function Image() {
         </div>
       </div>
     </div>,
-    size,
+    { ...size, fonts },
   )
 }
