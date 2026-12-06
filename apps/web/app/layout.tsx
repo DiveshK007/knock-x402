@@ -38,6 +38,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               Knock
             </a>
             <div className="flex items-center gap-5">
+              <a href="/#how" className="hidden underline-offset-4 hover:underline md:inline">
+                How it works
+              </a>
               <a href="/#live" className="hidden underline-offset-4 hover:underline md:inline">
                 Live records
               </a>

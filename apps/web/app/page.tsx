@@ -1,11 +1,13 @@
 'use client'
-// Home: the story (scroll-driven door), then the live proof that nothing is hard-coded, the knock form and the feed.
+// Home: the story (scroll-driven door), how a knock travels, then the live proof that nothing is hard-coded, the knock form and the feed.
 // The only input is a name (?name= overrides the default); everything else is read live from ENS, the chain and the doorman.
 import { useEffect, useState } from 'react'
 import { Agents, AnyName, BuiltWith } from './_home/extras'
 import { Feed } from './_home/feed'
+import { Flow } from './_home/flow'
 import { KnockForm } from './_home/knock-form'
 import { Live } from './_home/live'
+import { useReveal } from './_home/motion'
 import { Story } from './_home/story'
 import type { HomeData } from './_home/data'
 import { defaultName, load, loadProfile, vaultBalance, type FeedKnock } from './lib'
@@ -48,6 +50,8 @@ export default function Home() {
     return () => clearInterval(t)
   }, [r])
 
+  useReveal()
+
   // Smooth scroll, loaded lazily and only when motion is welcome.
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -65,11 +69,16 @@ export default function Home() {
   return (
     <main id="main">
       <Story {...d} />
+      <Flow {...d} />
       <Live {...d} />
       <section id="knock" aria-labelledby="knock-title" className="scroll-mt-4 border-t border-ink/15">
         <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:py-28">
-          <KnockForm {...d} />
-          <Feed {...d} />
+          <div data-reveal className="min-w-0">
+            <KnockForm {...d} />
+          </div>
+          <div data-reveal style={{ '--reveal-delay': '150ms' } as React.CSSProperties} className="min-w-0">
+            <Feed {...d} />
+          </div>
         </div>
       </section>
       <AnyName />

@@ -56,19 +56,26 @@ export function Countdown({ until }: { until: number }) {
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false)
+  const [state, setState] = useState<'Copied' | 'Copy failed, select the text'>()
+  // The clipboard API is missing on insecure origins and can be refused by the browser: say so instead of nothing.
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(text))
+      .then(
+        () => 'Copied' as const,
+        () => 'Copy failed, select the text' as const,
+      )
+      .then((s) => {
+        setState(s)
+        setTimeout(() => setState(undefined), s === 'Copied' ? 1500 : 4000)
+      })
   return (
     <button
       type="button"
-      onClick={() =>
-        navigator.clipboard.writeText(text).then(() => {
-          setDone(true)
-          setTimeout(() => setDone(false), 1500)
-        })
-      }
-      className="rounded border border-paper/30 px-2 py-1 text-xs font-semibold text-paper hover:bg-paper hover:text-ink"
+      onClick={copy}
+      className="rounded border border-paper/30 bg-ink px-2 py-1 text-xs font-semibold text-paper hover:bg-paper hover:text-ink"
     >
-      <span aria-live="polite">{done ? 'Copied' : label}</span>
+      <span aria-live="polite">{state ?? label}</span>
     </button>
   )
 }
@@ -84,7 +91,12 @@ export function Narrow({ children }: { children: React.ReactNode }) {
 
 export function Tx({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="underline decoration-ink/30 hover:decoration-ink">
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="underline decoration-ink/30 whitespace-nowrap hover:decoration-ink"
+    >
       {children}
     </a>
   )

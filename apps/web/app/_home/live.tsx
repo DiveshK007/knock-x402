@@ -2,9 +2,12 @@
 // (e) Nothing is hard-coded: every record the page used, read from ENS by this browser.
 // (f) The vault right now: its token balance read on chain, and the knocks the doorman reports.
 import { KEYS } from '@knock/sdk/resolve'
+import { formatUnits } from 'viem'
 import { toCoinType } from 'viem/ens'
 import { ensApp, ensip, explorerAddress, fmt, short } from '../lib'
 import type { HomeData } from './data'
+import { AgentCard } from './identity'
+import { CountUp } from './motion'
 
 type Row = { k: string; std: string; href?: string; value?: string | null; means?: React.ReactNode; link?: string }
 
@@ -74,7 +77,7 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
     <section id="live" aria-labelledby="live-title" className="scroll-mt-4 border-t border-ink/15">
       <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
         <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-          <div>
+          <div data-reveal>
             <h2 id="live-title" className="font-display text-[clamp(2.2rem,5vw,3.75rem)]">
               Nothing is <span className="whitespace-nowrap">hard-coded.</span>
             </h2>
@@ -144,7 +147,7 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
             )}
           </div>
 
-          <aside aria-labelledby="vault-title" className="lg:pt-3">
+          <aside aria-labelledby="vault-title" data-reveal style={{ '--reveal-delay': '150ms' } as React.CSSProperties} className="lg:pt-3">
             <div className="rounded-xl bg-door-deep p-6 text-paper shadow-[inset_0_0_0_7px_var(--color-door-deep),inset_0_0_0_8px_rgb(195_154_69/0.45)] sm:p-8 lg:sticky lg:top-6">
               <h3 id="vault-title" className="flex items-center gap-2.5 text-base font-semibold">
                 <span className="relative flex size-2.5" aria-hidden="true">
@@ -155,7 +158,11 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
               </h3>
               <p className="mt-6 text-sm text-paper/75">Balance</p>
               <p className="font-display text-[clamp(2.4rem,5vw,3.4rem)] text-paper tabular-nums" aria-live="polite">
-                {r && balance !== undefined ? fmt(r, balance) : pending}
+                <CountUp
+                  value={r && balance !== undefined ? Number(formatUnits(balance, r.decimals)) : undefined}
+                  format={(x) => (r && balance !== undefined && x === Number(formatUnits(balance, r.decimals)) ? fmt(r, balance) : `${x.toFixed(2)} ${r?.symbol}`)}
+                  fallback={pending}
+                />
               </p>
               <p className="mt-2 text-sm text-paper/75">
                 {r ? (
@@ -184,7 +191,9 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
                 ).map(([label, n]) => (
                   <div key={label} className="bg-door-deep p-4">
                     <dt className="text-sm text-paper/75">{label}</dt>
-                    <dd className="mt-1 font-display text-3xl text-paper tabular-nums">{n ?? pending}</dd>
+                    <dd className="mt-1 font-display text-3xl text-paper tabular-nums">
+                      <CountUp value={n} format={(x) => String(Math.round(x))} fallback={pending} />
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -198,6 +207,7 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
             </div>
           </aside>
         </div>
+        <AgentCard />
       </div>
     </section>
   )

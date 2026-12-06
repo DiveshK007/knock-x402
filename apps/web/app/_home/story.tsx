@@ -64,7 +64,7 @@ export function Story(d: HomeData) {
       </div>
 
       <div className="pointer-events-none relative -mt-[100svh]">
-        <Beat>
+        <Beat hero>
           <h1 id="story-title" className="font-display text-[clamp(2.6rem,6vw,5rem)]">
             Agents will DM you for free.
           </h1>
@@ -77,7 +77,7 @@ export function Story(d: HomeData) {
               See it running live
             </a>
           </div>
-          {error && (
+          {error ? (
             <p
               role="status"
               className="mt-6 max-w-[46ch] rounded-lg border border-door/40 bg-door/5 p-3.5 text-door-deep"
@@ -88,6 +88,8 @@ export function Story(d: HomeData) {
               </a>
               .
             </p>
+          ) : (
+            <Proof {...d} />
           )}
           {use3d && <p className="mt-10 hidden text-sm text-muted md:block">Scroll, and the door answers.</p>}
         </Beat>
@@ -161,17 +163,22 @@ function Beat({
   id,
   step,
   title,
+  hero,
   children,
 }: {
   id?: string
   step?: number
   title?: string
+  hero?: boolean // phones: start just under the door (its bottom is at ~52svh) and run past the fold if tall
   children: React.ReactNode
 }) {
   return (
-    <div id={id} className="flex min-h-svh items-end pb-6 md:items-center md:pb-0">
+    <div
+      id={id}
+      className={`flex min-h-svh md:items-center md:pt-0 md:pb-0 ${hero ? 'items-start pt-[54svh] pb-6' : 'items-end pb-6'}`}
+    >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-8">
-        <div className="pointer-events-auto rounded-xl bg-paper/92 p-5 shadow-[0_8px_30px_-12px_rgb(28_25_21/0.35)] backdrop-blur-sm sm:p-7 md:max-w-[33rem] md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
+        <div className="pointer-events-auto rounded-xl bg-paper/92 p-5 shadow-[0_8px_30px_-12px_rgb(28_25_21/0.35)] backdrop-blur-sm sm:p-7 md:max-w-[33rem] lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
           {title ? (
             <>
               <h2 className="flex items-baseline gap-4 font-display text-[clamp(1.9rem,3.6vw,3rem)]">
@@ -187,6 +194,38 @@ function Beat({
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+// Live facts under the hero buttons, from the data the page already polls. Bars while loading, not zeros.
+function Proof({ r, feed, feedError, balance }: HomeData) {
+  const n = (s?: string) => (feed ? (s ? feed.filter((k) => k.status === s).length : feed.length) : undefined)
+  const facts: [string, string | number | undefined][] = [
+    ['Knocks paid', n()],
+    ['Refunds queued', n('DELIVERED')],
+    ['Replied', n('REPLIED')],
+    ['In the vault', r && balance !== undefined ? fmt(r, balance) : undefined],
+  ]
+  return (
+    <div className="mt-7">
+      <p className="flex items-center gap-2 text-[0.8125rem] font-semibold text-muted">
+        <span className="relative flex size-2" aria-hidden="true">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-door opacity-50 motion-reduce:hidden" />
+          <span className="relative inline-flex size-2 rounded-full bg-door" />
+        </span>
+        Live on testnet, from the chain and the doorman
+      </p>
+      <dl className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-0">
+        {facts.map(([label, value], i) => (
+          <div key={label} className={`min-w-0 sm:pr-5 ${i ? 'sm:border-l sm:border-ink/15 sm:pl-5' : ''}`}>
+            <dt className="text-[0.8125rem] text-muted">{label}</dt>
+            <dd className="mt-0.5 text-lg font-semibold whitespace-nowrap tabular-nums">
+              {value ?? (feedError && i < 3 ? '–' : <span className="inline-block h-4 w-10 animate-pulse rounded bg-ink/10 align-middle" />)}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

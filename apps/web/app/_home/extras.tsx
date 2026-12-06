@@ -26,7 +26,7 @@ export function AnyName() {
 
   return (
     <section id="any" aria-labelledby="any-title" className="scroll-mt-4 border-t border-ink/15">
-      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-24">
+      <div data-reveal className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2 lg:py-24">
         <div>
           <h2 id="any-title" className="font-display text-[clamp(2rem,4.4vw,3.25rem)]">
             Knock on any name.
@@ -167,14 +167,14 @@ export function Agents({ name, r }: HomeData) {
   return (
     <section id="agents" aria-labelledby="agents-title" className="scroll-mt-4 bg-ink text-paper">
       <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
-        <h2 id="agents-title" className="font-display text-[clamp(2.2rem,5vw,3.75rem)]">
+        <h2 data-reveal id="agents-title" className="font-display text-[clamp(2.2rem,5vw,3.75rem)]">
           For agents
         </h2>
-        <p className="mt-5 max-w-[52ch] text-lg text-paper/80">
+        <p data-reveal className="mt-5 max-w-[52ch] text-lg text-paper/80">
           An agent needs only the name. It reads the rest from ENS and pays without gas. Each snippet below is filled
           from {n}&rsquo;s live records.
         </p>
-        <div className="mt-12 divide-y divide-paper/12 border-y border-paper/12">
+        <div data-reveal className="mt-12 divide-y divide-paper/12 border-y border-paper/12">
           {snippets.map((s) => (
             <figure key={s.title} className="grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
               <figcaption>
@@ -193,7 +193,7 @@ export function Agents({ name, r }: HomeData) {
           ))}
         </div>
 
-        <div className="mt-10 rounded-xl border border-paper/15 p-5 sm:p-7">
+        <div data-reveal className="mt-10 rounded-xl border border-paper/15 p-5 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-lg font-semibold">See the 402 for yourself</h3>
@@ -316,7 +316,7 @@ export function BuiltWith({ name }: HomeData) {
             Every transaction, in docs/proof.md
           </a>
         </div>
-        <dl className="mt-10 divide-y divide-ink/12 border-y border-ink/12">
+        <dl data-reveal className="mt-10 divide-y divide-ink/12 border-y border-ink/12">
           {rows.map((x) => (
             <div key={x.what} className="grid gap-x-10 gap-y-2 py-6 md:grid-cols-[14rem_minmax(0,1fr)_auto]">
               <dt className="font-display text-2xl">{x.what}</dt>

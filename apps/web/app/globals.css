@@ -133,6 +133,52 @@ html.lenis body {
   overscroll-behavior: contain;
 }
 
+/* Reveal once on entering the viewport (home only). page.tsx sets .reveal-on and data-in; without either, or with
+   reduced motion, everything is simply shown. */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal-on [data-reveal] {
+    transition:
+      opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
+      translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  .reveal-on [data-reveal]:not([data-in]) {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+  /* How it works: the path fills step by step, once. --i is the step index. */
+  .reveal-on .flow-fill {
+    transition: scale 0.4s cubic-bezier(0.5, 0, 0.5, 1) calc(var(--i) * 0.4s + 0.4s);
+  }
+  .reveal-on [data-reveal]:not([data-in]) .flow-fill {
+    scale: 1 0;
+  }
+  .reveal-on .flow-node,
+  .reveal-on .flow-text {
+    transition:
+      background-color 0.3s,
+      color 0.3s,
+      border-color 0.3s,
+      opacity 0.6s,
+      translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: calc(var(--i) * 0.4s + 0.15s);
+  }
+  .reveal-on [data-reveal]:not([data-in]) .flow-node {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    border-color: color-mix(in oklab, var(--color-ink) 25%, transparent);
+  }
+  .reveal-on [data-reveal]:not([data-in]) .flow-text {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+  @media (min-width: 64rem) {
+    .reveal-on [data-reveal]:not([data-in]) .flow-fill {
+      scale: 0 1;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
