@@ -41,6 +41,22 @@ const ss = (a: number, b: number, x: number) => {
 }
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
 
+// An easing for the walk: time -> distance, with 3.5x the time per pixel between a and b (the doorway) and soft ends.
+// Built from a smooth time density, so speed never jumps.
+function paced(a: number, b: number) {
+  const N = 64
+  const T = [0]
+  const w = (s: number) =>
+    1 + 2.5 * ss(a - 0.04, a + 0.02, s) * (1 - ss(b - 0.02, b + 0.04, s)) + 2 * (1 - ss(0, 0.12, s)) + 2 * ss(0.88, 1, s)
+  for (let i = 1; i <= N; i++) T.push(T[i - 1] + w((i - 0.5) / N))
+  return (t: number) => {
+    const x = clamp01(t) * T[N]
+    let i = 1
+    while (i < N && T[i] < x) i++
+    return (i - 1 + (x - T[i - 1]) / (T[i] - T[i - 1])) / N
+  }
+}
+
 export function Story(d: HomeData) {
   const { name, r, feed, balance, error } = d
   const track = useRef<HTMLElement>(null)
@@ -133,6 +149,11 @@ export function Story(d: HomeData) {
       ev.stopPropagation() // ours, not Lenis's own anchor scroll
       const top = to.getBoundingClientRect().top
       walking.current = top > innerHeight // only hide the copy when the walk crosses the story
+      // Spend the time where the story is: slow through the doorway, quick over the copy and the paper.
+      const t = track.current!
+      const doorAt = t.getBoundingClientRect().top + beats.current!.offsetHeight - innerHeight // e = 0, relative to now
+      const span = top - 16 // Lenis lands 16 px short (the section's scroll margin)
+      const easing = walking.current ? paced(doorAt / span, (doorAt + (spacer.current?.offsetHeight ?? 0)) / span) : easeInOut
       const stop = () => {
         walking.current = false
         for (const t of ['wheel', 'touchstart', 'keydown'] as const) removeEventListener(t, stop)
@@ -140,8 +161,8 @@ export function Story(d: HomeData) {
       }
       for (const t of ['wheel', 'touchstart', 'keydown'] as const) addEventListener(t, stop, { passive: true })
       lenis.scrollTo(to, {
-        duration: Math.min(3, 1.1 + (Math.abs(top) / innerHeight) * 0.3),
-        easing: easeInOut,
+        duration: Math.min(3.2, 1.1 + (Math.abs(top) / innerHeight) * 0.35),
+        easing,
         force: true,
         onComplete: () => {
           stop()
