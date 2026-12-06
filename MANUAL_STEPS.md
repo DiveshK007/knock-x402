@@ -6,9 +6,10 @@
 1. ✅ **Done Dec 6** (Reply on #7, Ignore on #3, proof refreshed). **Ignore + Reply (5 min):** open two of the Telegram knock links in Chrome with Phantom (the owner). On one tap **Reply** (sign twice), on another **Ignore** (sign once). Then tell Claude: it runs `pnpm proof`.
 2. ✅ **Done Dec 6: live at https://knock-doorman.onrender.com, ENS re-pointed, keep-alive on.** **Hosting (5 min, Render free):** Railway's trial ended and Hugging Face Docker Spaces need PRO (BLOCKERS.md). Sign up at render.com with GitHub; Account Settings → API Keys → create one and add `RENDER_API_KEY=` to `.env`; **+ New → Web Service → Public Git Repository** `https://github.com/DiveshK007/knock-x402`, name `knock-doorman`, Docker, branch `main`, instance **Free**, no env vars (the first deploy fails: expected). Then Claude runs `pnpm doorman:export && pnpm deploy:render && pnpm set-records` and sets the keep-alive (`gh variable set DOORMAN_URL`).
 3. **Optional, Uniswap prize (5 min):** step 9 below.
-4. **Optional:** Claude Desktop via MCP (step 8). `/revoke` the Telegram token in @BotFather and paste the new one into `.env` (the old one appeared in a session log).
-5. **Video (10 min):** the captioned 2:34 cut is done (`.video/knock-demo.mp4`, recorded by Claude). Record your voice reading the narration in [docs/DEMO.md](docs/DEMO.md) while it plays (QuickTime → New Audio Recording) and hand Claude the file to mix in; then upload the video (YouTube unlisted or Loom) for the submission.
-6. **Submit (step 10).**
+4. **Optional, a livelier public feed (10 min):** today every feed row is a bare 0.1 USDC line, because no knock has opted into showing its message. From the website with a second funded wallet, send one or two knocks with *show my message and the reply on the public feed* ticked, then Reply to them from Phantom (the feed then shows message and reply). Leave knock `8c8bf1d1…` (refund #11) pending: it is the owner-screen demo link.
+5. **Optional:** Claude Desktop via MCP (step 8). `/revoke` the Telegram token in @BotFather and paste the new one into `.env` (the old one appeared in a session log).
+6. **Video:** Claude re-records the cut after the Dec 6 UI overhaul (the first cut, `.video/knock-demo.mp4`, shows the old site). Then record your voice reading the narration in [docs/DEMO.md](docs/DEMO.md) while it plays (QuickTime → New Audio Recording), hand Claude the file to mix in, and upload the video (YouTube unlisted or Loom).
+7. **Submit (step 10).**
 
 The detailed steps below are kept for reference.
 
