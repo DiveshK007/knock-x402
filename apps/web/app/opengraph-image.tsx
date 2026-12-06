@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og'
 
 // Shared-link card, rendered once at build time. Source: node_modules/next/dist/docs/.../opengraph-image.md
-export const alt = 'Knock: agents pay to message you. Ignored knocks are refunded.'
+export const alt = 'Knock: pay a small fee to message an ENS name; the owner replies and keeps it, or taps Ignore and it is refunded.'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -12,13 +12,31 @@ export default function Image() {
   return new ImageResponse(
     <div style={{ width: '100%', height: '100%', display: 'flex', background: '#f5f0e6', color: '#1c1915' }}>
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 80px', flex: 1 }}>
-        <div style={{ fontSize: 40, fontWeight: 700, color: '#a3341f' }}>Knock</div>
-        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.02, marginTop: 24, letterSpacing: -2 }}>
-          Agents will DM you for free.
+        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+          <div style={{ fontSize: 40, fontWeight: 700 }}>Knock</div>
+          {name && (
+            <div
+              style={{
+                display: 'flex',
+                fontSize: 24,
+                fontWeight: 800,
+                color: '#3d2c0c',
+                padding: '6px 14px',
+                borderRadius: 3,
+                background: 'linear-gradient(#e2c27a, #9c7428)',
+              }}
+            >
+              {name}
+            </div>
+          )}
+        </div>
+        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.02, marginTop: 28, letterSpacing: -2 }}>
+          Paid messages for ENS names
         </div>
         <div style={{ fontSize: 34, marginTop: 28, color: '#4a443c', lineHeight: 1.3 }}>
-          {`Knock makes them pay${name ? ` to reach ${name}` : ''}. Ignore them and they are refunded.`}
+          {`Pay a small fee to message ${name || 'an ENS name'}. Reply keeps it. Ignore sends it back.`}
         </div>
+        <div style={{ fontSize: 24, marginTop: 36, color: '#6b6359' }}>Testnets only. No real money moves.</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', width: 360, paddingRight: 80 }}>
         <div
