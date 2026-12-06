@@ -67,9 +67,11 @@ export default function KnockStatus() {
     if (!before || before === k.status || FINAL.includes(before) || !FINAL.includes(k.status)) return
     setFresh(true)
     if (notify === 'granted')
-      new Notification(k.status === 'REPLIED' ? `${r.name} replied` : `${r.name} refunded your knock`, {
-        body: k.status === 'REPLIED' ? (k.reply ?? '') : `${fmt(r, k.amount)} went back to ${short(k.sender)}.`,
-      })
+      try {
+        new Notification(k.status === 'REPLIED' ? `${r.name} replied` : `${r.name} refunded your knock`, {
+          body: k.status === 'REPLIED' ? (k.reply ?? '') : `${fmt(r, k.amount)} went back to ${short(k.sender)}.`,
+        })
+      } catch {} // Android Chrome allows notifications only from a service worker: the tab title and reveal still show it
   }, [r, k, notify])
 
   // Links home keep a non-default name (the home page reads ?name=).
