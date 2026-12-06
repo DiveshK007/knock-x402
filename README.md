@@ -32,7 +32,17 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 | **Reply:** the owner signed twice in Phantom; the doorman cancelled refund #7 and released the 0.10 USDC fee to the owner | [cancel](https://sepolia.basescan.org/tx/0x4489739ca6690e13b7a77371ab7f3ec699383150685ecd1620e3b88b7faa83e1), [release](https://sepolia.basescan.org/tx/0xcb06802419d8423448cc41e71883d26a89d8b52f9418ac217a24db5e043ddf92) |
 | **Ignore:** the owner signed once; refund #3 was approved before its time lock and the sender got 0.10 USDC back | [refund](https://sepolia.basescan.org/tx/0x30b553592466d9391266d883aa7039b2012942dda886a5d7d3e63657499339ef) |
 
-## Try it in a minute
+## Try it in three minutes, no wallet needed
+
+1. Open https://knock-x402.vercel.app and scroll. The price, endpoint, chain, token and vault on the page are read from divesh.eth's ENS records by your browser, live (the ENS records section lists each record and its value).
+2. Send an unpaid request: the **See the 402** button (For agents) posts to the endpoint and shows the payment terms the doorman answers with, checked against ENS. From a terminal: `curl -i -X POST https://knock-doorman.onrender.com/knock -H 'content-type: application/json' -d '{"from":"you","message":"hello"}'` answers `402` with the terms base64-encoded in the `payment-required` header.
+3. A finished knock, as its sender sees it: [replied](https://knock-x402.vercel.app/k/aa06915f-3589-4114-949f-d005b72aac68) and [refunded](https://knock-x402.vercel.app/k/3b4e6d8b-9547-4b67-bb2e-0be3d5e32f62), each with its transactions.
+4. The owner's screen for a knock still waiting for an answer: [refund #11](https://knock-x402.vercel.app/approve/8c8bf1d1-7be7-4040-95ce-d162b755bdfd). Anyone can look; only the vault owner's wallet can sign.
+5. Every transaction so far: [docs/proof.md](docs/proof.md).
+
+The doorman runs on a free tier that sleeps when idle: the first request after a quiet spell can take up to a minute.
+
+## Try it with a wallet or an agent
 
 - **Browser:** open https://knock-x402.vercel.app, write a message, pay 0.10 test USDC ([Circle faucet](https://faucet.circle.com), Base Sepolia). No gas needed.
 - **Terminal:** `pnpm install && pnpm cli resolve divesh.eth` prints the five values read from ENS; `pnpm cli send divesh.eth "hi"` pays and knocks (needs `SENDER_KEY` with test USDC).
