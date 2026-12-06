@@ -149,7 +149,9 @@ export function Flow({ name, r, feed, feedError, error, balance }: HomeData) {
                     <span
                       className={`path-seg relative my-1.5 w-0.5 flex-1 ${i === 3 ? 'bg-[repeating-linear-gradient(var(--color-stone)_0_4px,transparent_4px_8px)]' : 'bg-stone'}`}
                     >
-                      <span className="path-fill absolute inset-0 bg-door" />
+                      <span
+                        className={`path-fill absolute inset-0 ${i === 3 ? 'bg-[repeating-linear-gradient(var(--color-door)_0_4px,transparent_4px_8px)]' : 'bg-door'}`}
+                      />
                       {i < 3 && <Coin />}
                     </span>
                   )}
