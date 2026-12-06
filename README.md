@@ -16,6 +16,7 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 **Knock in 86 seconds** (the short film; the step-by-step demo is described in [docs/DEMO.md](docs/DEMO.md)):
 
 [![Knock in 86 seconds: click to play](docs/media/knock-film.jpg)](docs/media/knock-film.mp4)
+<sub>Music: Sascha Ende, ende.app (CC BY 4.0). Sound effects: Kenney (CC0). Narration: ElevenLabs.</sub>
 
 ![Knock: the door knocks and opens as you scroll](docs/img/hero.png)
 
