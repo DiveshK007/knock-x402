@@ -1,8 +1,8 @@
 'use client'
 // (i) Knock any name, (j) For agents, (k) Built with.
 import { useState } from 'react'
-import { isAddressEqual, type Address } from 'viem'
-import { PROOF, code } from '../brand'
+import { isAddress, isAddressEqual, type Address } from 'viem'
+import { PROOF, REPO, code } from '../brand'
 import { defaultName, ensApp, explorerAddress, fmt, load, short, type Resolved } from '../lib'
 import { CopyButton } from '../ui'
 import type { HomeData } from './data'
@@ -110,161 +110,286 @@ export function AnyName() {
   )
 }
 
-type Probe = { status: number; accepts?: Record<string, string>; error?: string }
+type Probe = { status: number; ms: number; terms?: Terms; raw?: unknown; error?: string }
+type Terms = {
+  scheme?: string
+  network?: string
+  amount?: string
+  asset?: string
+  payTo?: string
+  maxTimeoutSeconds?: number
+  extra?: { name?: string; version?: string }
+}
 
-// (j) Three ways for an agent in, every value filled from the live records. The 402 can be fired from here.
-export function Agents({ name, r }: HomeData) {
-  const n = name || 'name.eth'
-  const endpoint = r?.endpoint ?? '<agent-endpoint[x402] of the name>'
-  const body = `{"from":"agent.eth","message":"Hello from my agent"}`
-  const snippets = [
-    {
-      title: 'Command line',
-      note: 'Resolves the name, pays, prints the transactions. Tops up USDC through Uniswap if the wallet has none.',
-      text: `pnpm cli send ${n} "Hello from my agent"`,
-    },
-    {
-      title: 'MCP tool',
-      note: 'One tool for Claude Desktop and any MCP client. pnpm mcp:config prints the entry.',
-      text: `knock({ name: "${n}", message: "Hello from my agent" })`,
-    },
-    {
-      title: 'Plain HTTP',
-      note: 'Without a payment the endpoint answers 402 with its terms. Any x402 client pays and retries.',
-      text: `curl -i -X POST ${endpoint} \\\n  -H 'content-type: application/json' \\\n  -d '${body}'`,
-    },
-  ]
+// The unpaid request: the doorman answers 402 with a base64 PAYMENT-REQUIRED header (x402 v2).
+export function useProbe(r?: Resolved) {
   const [probe, setProbe] = useState<Probe>()
   const [busy, setBusy] = useState(false)
-
   async function fire() {
     if (!r) return
     setBusy(true)
+    const t0 = performance.now()
     try {
-      const res = await fetch(r.endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+      const res = await fetch(r.endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: PROBE_BODY,
+      })
       const header = res.headers.get('payment-required')
-      const accepts = header ? JSON.parse(atob(header)).accepts?.[0] : undefined
-      setProbe({ status: res.status, accepts })
+      const raw = header ? JSON.parse(atob(header)) : undefined
+      setProbe({ status: res.status, ms: Math.round(performance.now() - t0), terms: raw?.accepts?.[0], raw })
     } catch (e) {
-      setProbe({ status: 0, error: (e as Error).message })
+      setProbe({ status: 0, ms: Math.round(performance.now() - t0), error: (e as Error).message })
     } finally {
       setBusy(false)
     }
   }
+  return { probe, busy, fire }
+}
+const PROBE_BODY = `{"from":"agent.eth","message":"Hello from my agent"}`
 
-  const a = probe?.accepts
-  const same = (x?: string, y?: string) => !!x && !!y && isAddressEqual(x as Address, y as Address)
-  const checks =
-    r && a
+const TABS = ['CLI', 'MCP', 'HTTP', 'SDK'] as const
+
+// (j) For agents: setup, one console with tabs, how to read the reply, and the unpaid request checked against ENS.
+export function Agents({ name, r }: HomeData) {
+  const n = name || 'name.eth'
+  const endpoint = r?.endpoint ?? '<agent-endpoint[x402] of the name>'
+  const api = r?.api ?? '<doorman>'
+  const [tab, setTab] = useState<(typeof TABS)[number]>('CLI')
+  const tabs: Record<(typeof TABS)[number], { code: string; note: React.ReactNode }> = {
+    CLI: {
+      code: `pnpm cli resolve ${n}   # the records it pays by\npnpm cli send ${n} "Hello from my agent"`,
+      note: (
+        <>
+          Resolves {n} from ENS, pays{r ? ` ${fmt(r, r.price)}` : ''}, and prints the knock id and the transactions.
+          With <code className="font-mono">UNISWAP_API_KEY</code> set, it first buys any missing {r?.symbol ?? 'USDC'}{' '}
+          with ETH on Uniswap.
+        </>
+      ),
+    },
+    MCP: {
+      code: `pnpm mcp:config   # prints the Claude Desktop entry\n\n# then the agent calls the one tool:\nknock({ name: "${n}", message: "Hello from my agent" })`,
+      note: (
+        <>
+          One tool for Claude Desktop and any MCP client. <code className="font-mono">MCP_MAX_PRICE</code> (base units)
+          caps what it may pay per knock.
+        </>
+      ),
+    },
+    HTTP: {
+      code: `# 1. Ask without paying: 402 and the terms in the PAYMENT-REQUIRED header\ncurl -i -X POST ${endpoint} \\\n  -H 'content-type: application/json' \\\n  -d '${PROBE_BODY}'\n\n# 2. Pay: an x402 client signs the terms and sends the same request again\n#    -> 200 {"id":"<id>","status":"PAID"}\n\n# 3. Read the reply\ncurl ${api}/knocks/<id>`,
+      note: (
+        <>
+          No SDK needed: any x402 v2 client can pay, for example <code className="font-mono">@x402/fetch</code>{' '}
+          (<code className="font-mono">wrapFetchWithPayment</code> with the exact EVM scheme). Compare the 402 terms with
+          the ENS records before signing, as the SDK does.
+        </>
+      ),
+    },
+    SDK: {
+      code: `import { knock } from '@knock/sdk/knock'\nimport { privateKeyToAccount } from 'viem/accounts'\n\nconst account = privateKeyToAccount(process.env.SENDER_KEY)\nconst { id, paymentTx } = await knock(\n  '${n}',\n  { from: account.address, message: 'Hello from my agent' },\n  account,\n)`,
+      note: (
+        <>
+          <code className="font-mono">knock()</code> reads the records, refuses terms that differ from them, signs once
+          and returns the id. <code className="font-mono">resolveKnock()</code> alone returns the records.
+        </>
+      ),
+    },
+  }
+  const { probe, busy, fire } = useProbe(r)
+  const t = probe?.terms
+  const same = (x?: string, y?: string) => !!x && !!y && isAddress(x) && isAddressEqual(x as Address, y as Address)
+  // Every field of the 402 terms; the four that money depends on are checked against ENS.
+  const rows: [string, string, boolean | undefined, string][] =
+    r && t
       ? [
-          ['network', a.network, a.network === `eip155:${r.chainId}`, 'payment-preference chain'],
-          ['amount', a.amount, a.amount === String(r.price), 'knock.price'],
-          ['asset', a.asset, same(a.asset, r.token), 'payment-preference token'],
-          ['payTo', a.payTo, same(a.payTo, r.vault), 'ENSIP-11 vault address'],
+          ['scheme', String(t.scheme), undefined, 'Pay exactly this amount'],
+          ['network', String(t.network), t.network === `eip155:${r.chainId}`, `${r.chain.name}, from payment-preference`],
+          ['amount', String(t.amount), t.amount === String(r.price), `${fmt(r, r.price)}, from knock.price`],
+          ['asset', String(t.asset), same(t.asset, r.token), `${r.symbol}, from payment-preference`],
+          ['payTo', String(t.payTo), same(t.payTo, r.vault), 'The vault, from the address record for this chain'],
+          [
+            'maxTimeoutSeconds',
+            String(t.maxTimeoutSeconds),
+            undefined,
+            t.maxTimeoutSeconds ? `A signature is valid for ${Math.round(t.maxTimeoutSeconds / 60)} minutes` : '',
+          ],
+          ['extra', `${t.extra?.name} v${t.extra?.version}`, undefined, "The token's signing domain (EIP-712)"],
         ]
       : []
+  const checked = rows.filter((x) => x[2] !== undefined)
+  const matched = checked.filter((x) => x[2]).length
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!d) return
+    const next = TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]
+    setTab(next)
+    document.getElementById(`tab-${next}`)?.focus()
+  }
 
   return (
-    <section id="agents" aria-labelledby="agents-title" className="scroll-mt-4 bg-ink text-paper">
-      <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-28">
-        <h2 data-reveal id="agents-title" className="font-display text-[clamp(2.2rem,5vw,3.75rem)]">
-          For agents
-        </h2>
-        <p data-reveal className="mt-5 max-w-[52ch] text-lg text-paper/80">
-          An agent needs only the name. It reads the rest from ENS and pays without gas. Each snippet below is filled
-          from {n}&rsquo;s live records.
-        </p>
-        <div data-reveal className="mt-12 divide-y divide-paper/12 border-y border-paper/12">
-          {snippets.map((s) => (
-            <figure key={s.title} className="grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-              <figcaption>
-                <span className="text-lg font-semibold">{s.title}</span>
-                <p className="mt-1 text-[0.9375rem] text-paper/70">{s.note}</p>
-              </figcaption>
-              <div className="relative min-w-0">
-                <pre className="overflow-x-auto rounded-lg bg-black/40 py-4 pr-20 pl-4 font-mono text-[0.875rem] leading-relaxed whitespace-pre-wrap text-[#f3e3bf] [overflow-wrap:anywhere]">
-                  <code>{s.text}</code>
-                </pre>
-                <div className="absolute top-3 right-3">
-                  <CopyButton text={s.text.replace(/\\\n\s+/g, '')} />
-                </div>
-              </div>
-            </figure>
-          ))}
+    <section id="agents" aria-labelledby="agents-title" className="scroll-mt-4 border-t border-ink/15">
+      <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:py-24">
+        <div data-reveal>
+          <h2 id="agents-title" className="font-display text-[clamp(2rem,4vw,2.75rem)]">
+            For agents
+          </h2>
+          <p className="mt-5 text-lg text-ink/85">
+            Give your agent the name {n}. It reads the endpoint and price from ENS and pays with one signature, no gas.
+            The examples use {n}&rsquo;s current records.
+          </p>
+          <h3 className="mt-8 font-semibold">Setup</h3>
+          <p className="mt-1 text-[0.9375rem] text-ink/85">
+            The SDK, CLI and MCP server live in the repository; they are not on npm. Clone it once:
+          </p>
+          <Code text={`git clone ${REPO}\ncd knock-x402 && pnpm install`} />
+          <p className="mt-3 text-[0.9375rem] text-ink/85">
+            Then give it a key that holds test {r?.symbol ?? 'USDC'}
+            {r ? ` on ${r.chain.name}` : ''} (no ETH needed):
+          </p>
+          <Code text={`echo "SENDER_KEY=0x…" >> .env`} />
+          <h3 className="mt-8 font-semibold">Read the reply</h3>
+          <p className="mt-1 text-[0.9375rem] text-ink/85">
+            The paid request returns an id. <code className="font-mono text-[0.875rem]">GET {api}/knocks/&lt;id&gt;</code>{' '}
+            returns the status (DELIVERED while awaiting a reply, then REPLIED or REFUNDED) and the reply once the owner
+            answers.
+          </p>
         </div>
 
-        <div data-reveal className="mt-10 rounded-xl border border-paper/15 p-5 sm:p-7">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-lg font-semibold">See the 402 for yourself</h3>
-              <p className="mt-1 max-w-[60ch] text-[0.9375rem] text-paper/70">
-                Sends the curl above from your browser, unpaid. Nothing is charged. The terms that come back must equal
-                the ENS records, or the SDK refuses to pay.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={fire}
-              disabled={!r || busy}
-              className="btn shrink-0 bg-paper text-ink hover:bg-brass disabled:hover:bg-paper"
-            >
-              {busy ? 'Sending…' : 'Send it unpaid'}
-            </button>
-          </div>
-          <div aria-live="polite">
-            {probe && (
-              <div className="mt-6 border-t border-paper/15 pt-5">
-                <p className="font-mono text-[0.9375rem]">
-                  {probe.error ? (
-                    <span className="text-[#ffb4a2]">No answer: {probe.error}</span>
-                  ) : (
-                    <>
-                      HTTP {probe.status}{' '}
-                      {probe.status === 402 ? (
-                        <span className="text-brass">Payment Required</span>
-                      ) : (
-                        <span className="text-[#ffb4a2]">(expected 402)</span>
-                      )}
-                    </>
-                  )}
-                </p>
-                {checks.length > 0 && (
-                  <table className="mt-4 w-full text-left text-[0.875rem]">
-                    <caption className="sr-only">Payment terms from the 402, compared with the ENS records</caption>
-                    <thead className="text-paper/60">
-                      <tr>
-                        <th scope="col" className="py-1.5 pr-4 font-normal">
-                          402 field
-                        </th>
-                        <th scope="col" className="py-1.5 pr-4 font-normal">
-                          Value
-                        </th>
-                        <th scope="col" className="py-1.5 font-normal">
-                          Matches ENS
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {checks.map(([field, value, ok, rec]) => (
-                        <tr key={field as string} className="border-t border-paper/10 align-top">
-                          <th scope="row" className="py-2 pr-4 font-mono font-normal">
-                            {field}
-                          </th>
-                          <td className="py-2 pr-4 font-mono break-all">{value}</td>
-                          <td className={`py-2 ${ok ? 'text-[#b9d6a8]' : 'text-[#ffb4a2]'}`}>
-                            {ok ? 'Yes' : 'No'}, {rec}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+        <div data-reveal className="min-w-0">
+          <div className="overflow-hidden rounded-[6px] bg-ink text-paper">
+            <div className="flex items-center justify-between gap-3 border-b border-paper/12 pr-3">
+              <div role="tablist" aria-label="Ways to knock from code" className="flex" onKeyDown={onKey}>
+                {TABS.map((x) => (
+                  <button
+                    key={x}
+                    id={`tab-${x}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === x}
+                    aria-controls="agents-panel"
+                    tabIndex={tab === x ? 0 : -1}
+                    onClick={() => setTab(x)}
+                    className={`border-b-2 px-4 py-3 font-mono text-[0.875rem] font-semibold focus-visible:-outline-offset-4 ${
+                      tab === x ? 'border-brass text-paper' : 'border-transparent text-paper/65 hover:text-paper'
+                    }`}
+                  >
+                    {x}
+                  </button>
+                ))}
               </div>
-            )}
+              <div className="flex min-w-[5.5rem] justify-end">
+                <CopyButton text={tabs[tab].code.replace(/ \\\n\s+/g, ' ')} />
+              </div>
+            </div>
+            <div id="agents-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="p-4 sm:p-5">
+              <pre className="overflow-x-auto font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-[#f3e3bf] [overflow-wrap:anywhere]">
+                <code>{tabs[tab].code}</code>
+              </pre>
+              <p className="mt-4 border-t border-paper/12 pt-3 text-[0.875rem] text-paper/75">{tabs[tab].note}</p>
+            </div>
+          </div>
+
+          <div id="probe" className="panel mt-6 scroll-mt-24 p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="text-lg font-semibold">Try the endpoint without paying</h3>
+                <p className="mt-1 max-w-[56ch] text-[0.9375rem] text-ink/80">
+                  Sends step 1 of the HTTP example from your browser, with no payment. The endpoint answers 402 with its
+                  terms, and the table compares each one with {n}&rsquo;s ENS records. Nothing is charged.
+                </p>
+              </div>
+              <button type="button" onClick={fire} disabled={!r || busy} className="btn btn-ghost shrink-0">
+                {busy ? 'Sending…' : 'Send without paying'}
+              </button>
+            </div>
+            <div aria-live="polite">
+              {probe && (
+                <div className="mt-5 border-t border-ink/12 pt-4">
+                  <p className="text-[0.9375rem]">
+                    {probe.error ? (
+                      <span className="text-door-deep">
+                        No answer after {probe.ms} ms: {probe.error}. The doorman may be waking up (free hosting
+                        sleeps when idle); try again in a minute.
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-mono font-semibold">HTTP {probe.status}</span>{' '}
+                        {probe.status === 402 ? 'Payment Required' : '(expected 402)'} · {probe.ms} ms
+                        {checked.length > 0 && (
+                          <strong className={`ml-2 font-semibold ${matched === checked.length ? 'text-moss' : 'text-door-deep'}`}>
+                            {matched} of {checked.length} terms match ENS
+                          </strong>
+                        )}
+                      </>
+                    )}
+                  </p>
+                  {rows.length > 0 && (
+                    <div className="mt-3 overflow-x-auto">
+                      <table className="w-full min-w-[30rem] text-left text-[0.875rem]">
+                        <caption className="sr-only">Payment terms from the 402, compared with the ENS records</caption>
+                        <thead className="text-muted">
+                          <tr>
+                            <th scope="col" className="py-1.5 pr-3 font-normal">
+                              Term
+                            </th>
+                            <th scope="col" className="py-1.5 pr-3 font-normal">
+                              Value
+                            </th>
+                            <th scope="col" className="py-1.5 font-normal">
+                              Meaning
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map(([field, value, ok, means]) => (
+                            <tr key={field} className="border-t border-ink/10 align-top">
+                              <th scope="row" className="py-2 pr-3 font-mono font-normal">
+                                {field}
+                              </th>
+                              <td className="py-2 pr-3 font-mono break-all">{value}</td>
+                              <td className="py-2">
+                                {ok !== undefined && (
+                                  <span className={`font-semibold ${ok ? 'text-moss' : 'text-door-deep'}`}>
+                                    {ok ? 'Matches' : 'Does not match'}:{' '}
+                                  </span>
+                                )}
+                                {means}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  {probe.raw !== undefined && (
+                    <details className="mt-3 text-[0.875rem]">
+                      <summary className="cursor-pointer text-muted">Raw PAYMENT-REQUIRED header, decoded</summary>
+                      <pre className="mt-2 overflow-x-auto rounded bg-ink/5 p-3 font-mono text-[0.75rem] leading-relaxed">
+                        {JSON.stringify(probe.raw, null, 2)}
+                      </pre>
+                    </details>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+// A short copyable command on paper.
+function Code({ text }: { text: string }) {
+  return (
+    <div className="mt-2 flex items-start justify-between gap-3 rounded-[4px] bg-ink px-3 py-2.5 text-paper">
+      <pre className="min-w-0 overflow-x-auto font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-[#f3e3bf] [overflow-wrap:anywhere]">
+        <code>{text}</code>
+      </pre>
+      <CopyButton text={text} />
+    </div>
   )
 }
 
