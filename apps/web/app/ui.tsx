@@ -76,7 +76,7 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   )
 }
 
-// Narrow pages (/k, /approve): room for the absolute site header, mobile-first width.
+// Narrow pages (/k, /approve): room for the fixed site header, mobile-first width.
 export function Narrow({ children }: { children: React.ReactNode }) {
   return (
     <main id="main" className="mx-auto max-w-xl px-5 pt-24 pb-16 sm:pt-28">

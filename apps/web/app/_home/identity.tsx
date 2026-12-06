@@ -96,3 +96,10 @@ export function AgentRow({ className = '' }: { className?: string }) {
 }
 
 const Bar = () => <span className="inline-block h-3.5 w-12 animate-pulse rounded-[2px] bg-ink/10 align-middle" />
+
+// The agent now lives as a row of the ENS records sheet in live.tsx. Kept so an older caller still builds.
+export const AgentCard = () => (
+  <dl className="sheet mx-auto mt-12 max-w-6xl">
+    <AgentRow className="grid gap-x-6 gap-y-1.5 py-4 sm:grid-cols-[13rem_minmax(0,1fr)]" />
+  </dl>
+)
