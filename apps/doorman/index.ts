@@ -13,9 +13,10 @@ import {
   type PublicClient,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+import { existsSync, readFileSync } from 'node:fs'
 import { createApp, errMsg } from './app'
 import { settlementChecker } from './settlement'
-import { openDb, type Knock } from './db'
+import { openDb, seedIfEmpty, type Knock } from './db'
 import { notify, telegramConfigured, untilText } from './notify'
 
 // The doorman reads its own name at boot: price, token, chain and vault come from ENS, not from config.
@@ -52,6 +53,9 @@ const vault = isVault ? openVault({ address: payTo, chain, account: doorman, rpc
 const publicBase = env('PUBLIC_BASE_URL').replace(/\/$/, '')
 
 const db = openDb(process.env.DB_PATH || new URL('knock.sqlite', import.meta.url).pathname)
+// seed.json (written by `pnpm doorman:export`, never committed) carries the history to a fresh host.
+const seedFile = new URL('seed.json', import.meta.url)
+if (existsSync(seedFile)) console.log(`seeded ${seedIfEmpty(db, JSON.parse(readFileSync(seedFile, 'utf8')))} knocks`)
 const getKnock = db.prepare<[string], Knock>('SELECT * FROM knocks WHERE id = ?')
 const setRequestTx = db.prepare(`UPDATE knocks SET refundRequestTx = ? WHERE id = ?`)
 const setDelivered = db.prepare(

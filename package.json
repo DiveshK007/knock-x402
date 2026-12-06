@@ -34,7 +34,9 @@
     "mcp:knock": "pnpm --filter @knock/mcp exec tsx client.ts",
     "register-agent": "tsx scripts/register-agent.ts",
     "name-agent": "tsx scripts/name-agent.ts",
-    "knock:browser-path": "tsx scripts/browser-path-knock.ts"
+    "knock:browser-path": "tsx scripts/browser-path-knock.ts",
+    "doorman:export": "pnpm --filter @knock/doorman exec tsx export.ts",
+    "deploy:space": "python3 scripts/deploy-space.py"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

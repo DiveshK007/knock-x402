@@ -60,4 +60,15 @@ export function openDb(path: string) {
     if (!have.has(col)) db.exec(`ALTER TABLE knocks ADD COLUMN ${col} ${type}`)
   return db
 }
+
+/** Moves the history to a fresh host (e.g. an ephemeral Space): imports exported rows only into an empty database. */
+export function seedIfEmpty(db: ReturnType<typeof openDb>, rows: Knock[]) {
+  if ((db.prepare('SELECT COUNT(*) AS n FROM knocks').get() as { n: number }).n > 0) return 0
+  const cols = (db.prepare('PRAGMA table_info(knocks)').all() as { name: string }[]).map((c) => c.name)
+  const insert = db.prepare(`INSERT INTO knocks (${cols.join(',')}) VALUES (${cols.map((c) => '@' + c).join(',')})`)
+  db.transaction(() =>
+    rows.forEach((r) => insert.run(Object.fromEntries(cols.map((c) => [c, r[c as keyof Knock] ?? null])))),
+  )()
+  return rows.length
+}
 export type Db = ReturnType<typeof openDb>

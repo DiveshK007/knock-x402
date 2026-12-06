@@ -11,7 +11,7 @@ import { createPublicClient, getAddress, http, isAddressEqual, parseAbi, type Ad
 import { generatePrivateKey, privateKeyToAccount, privateKeyToAddress } from 'viem/accounts'
 import { baseSepolia } from 'viem/chains'
 import { createApp } from './app'
-import { openDb } from './db'
+import { openDb, seedIfEmpty, type Knock } from './db'
 
 process.loadEnvFile(new URL('../../.env.example', import.meta.url)) // does not override values already set
 
@@ -130,4 +130,19 @@ test('approve API: details for a delivered knock, guard rails without a vault or
   const bad = await fetch(`${base}/a-1/submit`, { method: 'POST', body: 'not json' })
   assert.equal(bad.status, 400, 'malformed body is a client error, not a 500')
   db.exec(`DELETE FROM knocks WHERE id LIKE 'a-%'`)
+})
+
+test('seedIfEmpty moves the history once, and only into an empty database', () => {
+  const from = openDb(':memory:')
+  from
+    .prepare(
+      `INSERT INTO knocks (id, sender, claimedFrom, message, amount, paymentNonce, status, actionTxs, public, createdAt)
+       VALUES ('k1', '0x1', 'a.eth', 'hi', '100000', '0xn1', 'REPLIED', '["0xa","0xb"]', 1, 1)`,
+    )
+    .run()
+  const rows = from.prepare('SELECT * FROM knocks').all() as Knock[]
+  const to = openDb(':memory:')
+  assert.equal(seedIfEmpty(to, rows), 1)
+  assert.deepEqual(to.prepare('SELECT * FROM knocks').all(), rows)
+  assert.equal(seedIfEmpty(to, rows), 0, 'a database that already has knocks is never overwritten')
 })
