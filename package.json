@@ -37,7 +37,8 @@
     "knock:browser-path": "tsx scripts/browser-path-knock.ts",
     "doorman:export": "pnpm --filter @knock/doorman exec tsx export.ts",
     "deploy:space": "python3 scripts/deploy-space.py",
-    "deploy:render": "tsx scripts/deploy-render.ts"
+    "deploy:render": "tsx scripts/deploy-render.ts",
+    "doorman:seed-from-live": "tsx scripts/seed-from-live.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
