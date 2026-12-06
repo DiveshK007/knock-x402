@@ -5,7 +5,7 @@
 import { KEYS } from '@knock/sdk/resolve'
 import { useEffect, useState } from 'react'
 import { REPO, code } from '../brand'
-import { defaultName, explorerAddress, fmt, load, short, type Resolved } from '../lib'
+import { defaultName, demoKnocks, explorerAddress, fmt, load, short, type Resolved } from '../lib'
 import { CopyButton } from '../ui'
 
 export default function Docs() {
@@ -16,6 +16,7 @@ export default function Docs() {
     load(name).then(setR, (e) => setError(e.message))
   }, [])
 
+  const demo = demoKnocks()
   const n = r?.name ?? (defaultName || 'name.eth')
   const endpoint = r?.endpoint ?? '<agent-endpoint[x402]>'
   const api = r?.api ?? '<doorman>'
@@ -39,6 +40,30 @@ export default function Docs() {
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-door/40 bg-door/5 p-3.5 text-door-deep">
           Could not read {n}&rsquo;s records: {error}. The examples show placeholders instead.
+        </p>
+      )}
+      {(demo.replied || demo.refunded || demo.pending) && (
+        <p className="mt-5 text-[0.9375rem] text-ink/85">
+          See real knocks without a wallet:{' '}
+          {[
+            demo.replied && ['A replied knock', `/k/${demo.replied}`],
+            demo.refunded && ['A refunded knock', `/k/${demo.refunded}`],
+            demo.pending && ["The owner's screen for a waiting knock (read-only unless you own the vault)", `/approve/${demo.pending}`],
+          ]
+            .filter((x): x is string[] => !!x)
+            .map(([label, href], i) => (
+              <span key={href}>
+                {i > 0 && ' · '}
+                <a className="underline" href={href}>
+                  {label}
+                </a>
+              </span>
+            ))}
+          . Machine-readable summary:{' '}
+          <a className="underline" href="/llms.txt">
+            /llms.txt
+          </a>
+          .
         </p>
       )}
       <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-x-5 gap-y-1 text-[0.9375rem]">

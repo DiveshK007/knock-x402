@@ -412,6 +412,17 @@ export function Agents({ name, r }: HomeData) {
             returns the status (DELIVERED while awaiting a reply, then REPLIED or REFUNDED) and the reply once the owner
             answers.
           </p>
+          <p className="mt-6 text-[0.9375rem]">
+            Full reference:{' '}
+            <a className="underline" href="/docs">
+              Docs
+            </a>{' '}
+            ·{' '}
+            <a className="underline" href="/llms.txt">
+              llms.txt
+            </a>{' '}
+            for agents that read the site first.
+          </p>
         </div>
 
         <div data-reveal className="min-w-0">
