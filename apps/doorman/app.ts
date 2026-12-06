@@ -110,6 +110,9 @@ export function createApp(o: DoormanOptions) {
   )
 
   const app = express()
+  // Hosts (Render, the Cloudflare tunnel) terminate TLS: take the scheme from X-Forwarded-Proto so the x402 resource
+  // URL is https. Nothing here uses the client IP, so trusting the proxy headers changes nothing else.
+  app.set('trust proxy', true)
   // Browsers pay from another origin: allow the x402 headers in and let the client read them back.
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*')

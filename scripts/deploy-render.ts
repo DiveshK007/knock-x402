@@ -35,10 +35,14 @@ await api(`/services/${service.id}/env-vars`, { method: 'PUT', body: JSON.string
 console.log(`env vars set on ${name}: ${vars.map((v) => v.key).join(', ')}`)
 await api(`/services/${service.id}`, { method: 'PATCH', body: JSON.stringify({ autoDeploy: 'no' }) })
 
-const deploy = await api<{ id: string }>(`/services/${service.id}/deploys`, {
+// The trigger answers with the new deploy, or with no body when one is already queued: then follow the latest.
+const triggered = await api<{ id?: string } | undefined>(`/services/${service.id}/deploys`, {
   method: 'POST',
   body: JSON.stringify({ clearCache: 'do_not_clear' }),
 })
+const deploy = triggered?.id
+  ? { id: triggered.id }
+  : (await api<{ deploy: { id: string } }[]>(`/services/${service.id}/deploys?limit=1`))[0].deploy
 let status = ''
 for (let i = 0; i < 90 && !['live', 'build_failed', 'update_failed', 'canceled', 'deactivated'].includes(status); i++) {
   await sleep(10_000)
