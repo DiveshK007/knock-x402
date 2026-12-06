@@ -1,6 +1,6 @@
 # Demo script (~3 minutes, real voice, 720p+, no speed-up)
 
-Have open: the website https://knock-x402.vercel.app, a terminal in the repo, Telegram on your phone, Chrome with Phantom (the vault owner), and https://bloxchain.app with the vault imported (Accounts → Import → Base Sepolia → `VAULT_ADDRESS`, read-only).
+Have open: the website https://knock-x402.vercel.app, a terminal in the repo, Telegram on your phone, and Chrome with Phantom (the vault owner).
 
 | Time | Show | Do | Say |
 |---|---|---|---|
@@ -9,8 +9,8 @@ Have open: the website https://knock-x402.vercel.app, a terminal in the repo, Te
 | 0:30 | Terminal | `pnpm cli resolve divesh.eth` | "Read live from ENS. Nothing is hard-coded." |
 | 0:40 | Terminal | `pnpm cli send divesh.eth "hello from an agent"` | "It gets a 402, signs a 10-cent USDC payment, no gas. Paid." |
 | 0:55 | Phone | Telegram buzzes; open the message | "My phone buzzes: who, what, and a refund already queued." |
-| 1:05 | Bloxchain Platform → Approvals | The refund shows **Blocked** | "The fee sits in a governed account. The refund to the sender is queued behind a one-day lock." |
-| 1:20 | Approve page (Telegram link, Phantom) | **Reply**: type a reply, sign twice | "I reply, I keep the fee." Show the cancel + release txs on Basescan. |
+| 1:05 | Approve page (tap the Telegram link) → **On chain** section | Point at **Refund #N** and **Time lock**; open **Refund request** on Basescan | "The fee sits in a Bloxchain governed vault. The refund to the sender is already queued on chain, behind a one-day lock." |
+| 1:20 | Same approve page, Phantom | **Reply**: type a reply, sign twice | "I reply, I keep the fee." Show the cancel + release txs on Basescan. |
 | 1:50 | Second knock → approve page | **Ignore**: sign once | "I ignore it, and the sender is refunded instantly." Show the refund tx and the sender's balance. |
 | 2:10 | Terminal | `pnpm negative-test` | "The doorman can't pay itself. The contract says no." Red revert: `SignerNotAuthorized`. |
 | 2:25 | Terminal | `pnpm mcp:knock divesh.eth "hi from Claude"` (or Claude Desktop) | "Any agent can knock, here through MCP." |
