@@ -174,7 +174,14 @@ export function Story(d: HomeData) {
         <DoorPoster name={name} hidden={ready} state={poster} />
         {use3d && (
           <Fallback onError={() => (setUse3d(false), setReady(false))}>
-            <Door3D name={name} progress={progress} enter={enter} api={api} onReady={() => setReady(true)} />
+            <Door3D
+              name={name}
+              label={r ? fmt(r, r.price) : undefined}
+              progress={progress}
+              enter={enter}
+              api={api}
+              onReady={() => setReady(true)}
+            />
           </Fallback>
         )}
         <div ref={curtain} className="pointer-events-none absolute inset-0 opacity-0" />

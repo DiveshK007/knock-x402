@@ -37,6 +37,10 @@
   .story-plate {
     animation: story-plate-exit linear both;
     animation-timeline: view(block 54svh 0px);
+    animation-range: exit-crossing 0px exit-crossing 240px;
+  }
+  /* The hero is taller than the space under the door: it fades only once it has been read to the end. */
+  .story-beat[data-hero] .story-plate {
     animation-range: exit 0px exit 240px;
   }
 }

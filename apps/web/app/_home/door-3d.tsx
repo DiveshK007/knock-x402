@@ -15,6 +15,7 @@ type Props = {
   progress: RefObject<number> // 0..1 through the story's beats
   enter: RefObject<number> // 0..1 through the threshold after the last beat
   api: RefObject<DoorApi | null>
+  label?: string // the live price, written on the envelope that goes through the letter slot at step 1
   onReady: () => void
 }
 
@@ -63,6 +64,8 @@ const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x
 const RAP = 0.3 // seconds per rap; three raps per knock
 
 const easeOut = (x: number) => 1 - (1 - x) ** 3
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
+const lerp = THREE.MathUtils.lerp
 
 // Same box as the SVG poster (viewBox 180 x 325 = 1.8 x 3.25 world units, centre at world y 1.425) and the same
 // layout switch as story.css: side by side on wide screens (70% of the height, centre 67% across; 62% and lower on
@@ -125,6 +128,41 @@ function plateTexture(name: string) {
   return tex
 }
 
+// The envelope posted at step 1: addressed to the name, with the price read from ENS.
+function envelopeTexture(name: string, label: string) {
+  const c = document.createElement('canvas')
+  c.width = 512
+  c.height = 310
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const draw = () => {
+    const g = c.getContext('2d')!
+    g.fillStyle = '#f7f1e3'
+    g.fillRect(0, 0, c.width, c.height)
+    g.strokeStyle = 'rgba(28,25,21,.18)'
+    g.lineWidth = 4
+    g.beginPath()
+    g.moveTo(0, 0)
+    g.lineTo(256, 150)
+    g.lineTo(512, 0)
+    g.stroke()
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--font-archivo').trim() || 'sans-serif'
+    g.fillStyle = '#1c1915'
+    g.textAlign = 'center'
+    let size = 46
+    do g.font = `700 ${(size -= 2)}px ${family}`
+    while (g.measureText(`to ${name}`).width > 440 && size > 16)
+    g.fillText(`to ${name}`, 256, 222)
+    g.fillStyle = '#7a5a1c'
+    g.font = `600 34px ${family}`
+    g.fillText(`${label} paid`, 256, 272)
+    tex.needsUpdate = true
+  }
+  draw()
+  document.fonts.ready.then(draw)
+  return tex
+}
+
 // Lamplight at the end of the hall: a soft warm pool on the back wall.
 function glowTexture() {
   const c = document.createElement('canvas')
@@ -141,7 +179,7 @@ function glowTexture() {
   return tex
 }
 
-function Scene({ name, progress, enter, api, onReady }: Props) {
+function Scene({ name, progress, enter, api, label, onReady }: Props) {
   const { gl, scene, camera, size, invalidate } = useThree()
   const setDpr = useThree((x) => x.setDpr)
   const leaf = useRef<THREE.Group>(null)
@@ -153,6 +191,9 @@ function Scene({ name, progress, enter, api, onReady }: Props) {
   const plate = useMemo(() => plateTexture(name), [name])
   const spillAt = useMemo(() => new THREE.Object3D(), [])
   const glow = useMemo(() => glowTexture(), [])
+  const letter = useRef<THREE.Mesh>(null)
+  const letterMap = useMemo(() => (label ? envelopeTexture(name, label) : null), [name, label])
+  useEffect(() => () => letterMap?.dispose(), [letterMap])
   useEffect(() => () => plate.dispose(), [plate])
 
   // Reflections for the brass and the lacquer's clear coat.
@@ -251,6 +292,15 @@ function Scene({ name, progress, enter, api, onReady }: Props) {
     leaf.current!.rotation.y = k.open * 1.3 + 0.3 * smooth(0, 0.35, e) // wide enough to walk past
     leaf.current!.position.z = -0.16 - Math.sin(t * 80) * 0.006 * k.shake
     ring.current!.rotation.x = -swing - k.lift
+    // Step 1: the envelope comes up to the door and slides through the letter slot (scrubbed by scroll, reversible).
+    const ep = (p - 0.06) / 0.2
+    const m = letter.current
+    if (m) {
+      m.visible = !!letterMap && ep > 0 && ep < 1
+      const a = easeInOut(Math.min(1, ep / 0.7))
+      m.position.set(lerp(0.62, 0, a), lerp(1.3, 0.925, a), lerp(3.4, 0.03, a) - 0.34 * smooth(0.7, 1, ep))
+      m.rotation.set(lerp(-0.12, -Math.PI / 2, smooth(0.4, 0.72, ep)), 0, lerp(0.18, 0, a))
+    }
     glass.current!.emissiveIntensity = 0.08 + k.lit * 1.5
     hall.current!.intensity = k.lit * 1.2 + k.open * 7 + 18 * flood
     spill.current!.intensity = k.open * 26 * (1 - smooth(0.3, 0.7, e))
@@ -477,6 +527,18 @@ function Scene({ name, progress, enter, api, onReady }: Props) {
             <meshStandardMaterial attach="material-5" {...brassProps} />
           </mesh>
         </group>
+
+        {letterMap && (
+          <mesh ref={letter} visible={false}>
+            <boxGeometry args={[0.28, 0.17, 0.006]} />
+            <meshStandardMaterial attach="material-0" color="#efe7d6" roughness={0.9} />
+            <meshStandardMaterial attach="material-1" color="#efe7d6" roughness={0.9} />
+            <meshStandardMaterial attach="material-2" color="#efe7d6" roughness={0.9} />
+            <meshStandardMaterial attach="material-3" color="#efe7d6" roughness={0.9} />
+            <meshStandardMaterial attach="material-4" map={letterMap} roughness={0.9} />
+            <meshStandardMaterial attach="material-5" color="#efe7d6" roughness={0.9} />
+          </mesh>
+        )}
 
         {/* the hall behind the door: dark warm walls, a lamp, light spilling out over the step */}
         <mesh position={[0, 1.6, -2.2]}>
