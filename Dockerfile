@@ -1,4 +1,4 @@
-# The doorman only, for a container host (deployed as a Hugging Face Docker Space: scripts/deploy-space.py).
+# The doorman only, for a container host (deployed on Render by scripts/deploy-render.ts).
 # Every setting comes from the host's secrets at runtime; nothing from .env is copied in (.dockerignore).
 FROM node:22-slim
 RUN npm i -g pnpm@10.29.3

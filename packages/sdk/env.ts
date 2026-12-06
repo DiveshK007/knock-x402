@@ -11,6 +11,6 @@ process.on('uncaughtException', (e: Error & { shortMessage?: string }) => {
 
 export function env(key: string): string {
   const v = process.env[key]?.trim()
-  if (!v) throw new Error(`${key} is not set: fill it in .env (see .env.example and MANUAL_STEPS.md)`)
+  if (!v) throw new Error(`${key} is not set: fill it in .env (see .env.example and docs/MANUAL_STEPS.md)`)
   return v
 }

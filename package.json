@@ -22,7 +22,6 @@
     "keys": "tsx scripts/keys.ts",
     "telegram:setup": "tsx scripts/telegram-setup.ts",
     "status": "tsx scripts/status.ts",
-    "railway:env": "tsx scripts/railway-env.ts",
     "setup-vault": "tsx scripts/setup-vault.ts",
     "register-ens": "tsx scripts/register-ens.ts",
     "e2e": "tsx scripts/e2e.ts",
@@ -36,7 +35,6 @@
     "name-agent": "tsx scripts/name-agent.ts",
     "knock:browser-path": "tsx scripts/browser-path-knock.ts",
     "doorman:export": "pnpm --filter @knock/doorman exec tsx export.ts",
-    "deploy:space": "python3 scripts/deploy-space.py",
     "deploy:render": "tsx scripts/deploy-render.ts",
     "doorman:seed-from-live": "tsx scripts/seed-from-live.ts"
   },
@@ -46,5 +44,10 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
-  "packageManager": "pnpm@10.29.3"
+  "packageManager": "pnpm@10.29.3",
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 120
+  }
 }
