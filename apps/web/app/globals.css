@@ -1,31 +1,67 @@
 @import 'tailwindcss';
 
-/* A Georgian front door: stucco wall, lacquered red door, brass fittings, ink lettering. */
+/* A Georgian front door. Each colour has one job: door red = act, brass = money, moss = settled, lamp = live,
+   hall = inside, ink = everything else. */
 @theme {
-  --color-paper: #f5f0e6; /* stucco */
-  --color-paper-deep: #ebe4d6; /* stucco in shade: panels, inputs */
+  --color-paper: #f5f0e6; /* stucco: the page outside */
+  --color-paper-deep: #ebe4d6; /* wells, reference bands, disabled buttons */
+  --color-paper-raised: #faf7f1; /* panels you act on */
+  --color-stone: #d9cfbd; /* strong rule */
   --color-ink: #1c1915;
-  --color-door: #a3341f; /* lacquer: the actions you take */
-  --color-door-deep: #6e2214; /* lacquer in shadow: hover, dark bands */
-  --color-brass: #c39a45; /* fittings: decoration on dark or red only */
-  --color-brass-ink: #7a5a1c; /* brass as text on stucco (AA) */
-  --color-muted: #6b6359;
-  --color-moss: #3f5a3a; /* refunded / done */
+  --color-ink-soft: #4a443c; /* secondary text */
+  --color-muted: #6b6359; /* labels, meta (5.3:1 on paper) */
+  --color-rule: color-mix(in oklab, #1c1915 14%, transparent);
+  --color-door: #a3341f; /* act: primary button, the door, focus, the passed step */
+  --color-door-deep: #6e2214; /* pressed, hover */
+  --color-brass: #c39a45; /* money on dark or red */
+  --color-brass-ink: #7a5a1c; /* money as text on paper (AA) */
+  --color-lamp: #f6c983; /* live: one indicator, the new-row highlight */
+  --color-hall: #2a1d14; /* inside: the vault, dark surfaces */
+  --color-hall-raised: #36271c;
+  --color-moss: #3f5a3a; /* settled: refunded, verified, done */
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-mono: var(--font-martian), ui-monospace, 'SF Mono', Menlo, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-/* Engraver's wide grotesk, as on a brass door plate. */
+/* Archivo's width axis carries the hierarchy: expanded for the plate, normal for reading, condensed for labels. */
 @utility font-display {
   font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
   font-variation-settings: 'wdth' 125;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 0.98;
+  letter-spacing: -0.025em;
+  line-height: 0.96;
 }
 
 @utility font-wide {
   font-variation-settings: 'wdth' 118;
+}
+
+/* Section titles: quieter than the hero, never a full stop. */
+@utility font-title {
+  font-variation-settings: 'wdth' 112;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  line-height: 1.08;
+}
+
+/* Amounts, counts, countdowns, times. */
+@utility font-data {
+  font-variation-settings: 'wdth' 100;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Field and column labels: small, condensed, sentence case. Never an uppercase eyebrow. */
+@utility label {
+  font-variation-settings: 'wdth' 84;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: var(--color-muted);
 }
 
 @layer base {
@@ -38,6 +74,12 @@
     font-size: 1.0625rem;
     line-height: 1.55;
   }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-variation-settings: 'wdth' 87.5;
+  }
   ::selection {
     background: var(--color-door);
     color: var(--color-paper);
@@ -47,37 +89,159 @@
     outline-offset: 3px;
     border-radius: 4px;
   }
-  /* Door red disappears on the ink and lacquer bands (under 3:1); brass keeps the ring visible there. */
+  /* Door red disappears on dark and lacquer surfaces (under 3:1); brass keeps the ring visible there. */
   .bg-ink :focus-visible,
-  .bg-door-deep :focus-visible {
+  .bg-hall :focus-visible,
+  .bg-door :focus-visible,
+  .bg-door-deep :focus-visible,
+  .btn-door:focus-visible {
     outline-color: var(--color-brass);
   }
   a {
     text-underline-offset: 0.18em;
     text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+    transition: text-decoration-color 160ms var(--ease-out);
   }
   a:hover {
     text-decoration-thickness: 2px;
+    text-decoration-color: currentColor;
   }
 }
 
-/* A raised door panel: the one structural device, used for things you act on. */
+/* Surfaces. Three only: panel (you act on it), sheet (data), plate (the name). Crisp radii: 2px chips, 4px panels. */
 @utility panel {
-  background: color-mix(in oklab, var(--color-paper) 55%, white);
-  border: 1px solid color-mix(in oklab, var(--color-ink) 14%, transparent);
-  border-radius: 10px;
+  background: var(--color-paper-raised);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
   box-shadow:
-    inset 0 0 0 6px var(--color-paper),
-    inset 0 0 0 7px color-mix(in oklab, var(--color-ink) 9%, transparent),
-    0 1px 0 color-mix(in oklab, var(--color-ink) 6%, transparent);
+    inset 0 1px 0 rgb(255 255 255 / 0.7),
+    inset 0 0 0 5px var(--color-paper-raised),
+    inset 0 0 0 6px color-mix(in oklab, var(--color-ink) 8%, transparent);
+}
+
+/* Data: hairlines between rows, no background, no radius. Direct children are the rows. */
+@utility sheet {
+  border-block: 1px solid var(--color-rule);
+  & > * + * {
+    border-top: 1px solid var(--color-rule);
+  }
+}
+
+/* The brass name plate: only where the ENS name is the subject. */
+@utility plate {
+  display: inline-block;
+  background: linear-gradient(#e2c27a, #9c7428);
+  color: #3d2c0c;
+  font-variation-settings: 'wdth' 125;
+  font-weight: 800;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  padding: 0.2rem 0.5rem;
+  border-radius: 2px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    inset 0 -1px 0 rgb(0 0 0 / 0.2);
+}
+
+/* An instrument readout: a live value read from the chain or ENS, on one line. Replaces the brass callouts.
+   Usage: <p class="readout"><span class="label">knock.price</span> 100000 <span>= 0.1 USDC</span></p> */
+@utility readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--color-rule);
+  border-radius: 2px;
+  padding: 0.4rem 0.65rem;
+  background: var(--color-paper-raised);
+  font-family: var(--font-mono);
+  font-variation-settings: 'wdth' 87.5;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  &::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-lamp);
+    box-shadow: 0 0 0 1px var(--color-brass-ink);
+  }
+}
+
+/* Status marks: a small glyph plus the label, no pill. Text inherits its colour so it works on paper and the hall. */
+@utility mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+  font-variation-settings: 'wdth' 84;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  &::before {
+    content: '';
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+}
+/* Awaiting reply: a half-filled brass circle. */
+@utility mark-pending {
+  &.mark::before {
+    background: linear-gradient(90deg, var(--color-brass-ink) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1.5px var(--color-brass-ink);
+  }
+  .bg-hall &.mark::before {
+    background: linear-gradient(90deg, var(--color-brass) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 1.5px var(--color-brass);
+  }
+}
+/* Reply in progress: a door-red ring. */
+@utility mark-replying {
+  &.mark::before {
+    box-shadow: inset 0 0 0 1.5px var(--color-door);
+  }
+}
+/* Replied: a filled door-red circle. */
+@utility mark-replied {
+  &.mark::before {
+    background: var(--color-door);
+    box-shadow: none;
+  }
+}
+/* Refunded: a moss check. */
+@utility mark-refunded {
+  &.mark::before {
+    width: 5px;
+    height: 9px;
+    margin: 0 2px 2px 1px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    border: solid var(--color-moss);
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+  }
+  .bg-hall &.mark::before {
+    border-color: #9cbf8f;
+  }
 }
 
 @utility field {
   width: 100%;
-  border-radius: 6px;
+  border-radius: 2px;
   border: 1px solid color-mix(in oklab, var(--color-ink) 28%, transparent);
   background: white;
   padding: 0.65rem 0.8rem;
+  transition: border-color 160ms var(--ease-out);
   &:focus-visible {
     outline-offset: 1px;
     border-color: var(--color-door);
@@ -89,18 +253,22 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 6px;
-  padding: 0.75rem 1.1rem;
-  font-weight: 650;
+  border-radius: 4px;
+  padding: 0.8rem 1.15rem;
+  font-weight: 600;
+  font-variation-settings: 'wdth' 106;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
   transition:
-    background-color 120ms,
-    color 120ms,
-    transform 120ms;
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 90ms var(--ease-out);
   &:active:not(:disabled) {
     transform: translateY(1px);
   }
   &:disabled {
-    opacity: 0.5;
     cursor: not-allowed;
   }
 }
@@ -108,17 +276,70 @@
 @utility btn-door {
   background: var(--color-door);
   color: var(--color-paper);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    inset 0 -1px 0 rgb(0 0 0 / 0.22),
+    0 1px 0 rgb(28 25 21 / 0.12);
   &:hover:not(:disabled) {
-    background: var(--color-door-deep);
+    background: color-mix(in oklab, var(--color-door) 86%, black);
+  }
+  &:active:not(:disabled) {
+    box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.25);
+  }
+  /* Never a 50% red: that turns salmon and looks broken. */
+  &:disabled {
+    background: var(--color-paper-deep);
+    color: var(--color-muted);
+    box-shadow: inset 0 0 0 1px var(--color-rule);
   }
 }
 
 @utility btn-ghost {
-  border: 1px solid color-mix(in oklab, var(--color-ink) 35%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(28 25 21 / 0.3);
   &:hover:not(:disabled) {
-    background: var(--color-ink);
-    color: var(--color-paper);
+    background: rgb(28 25 21 / 0.05);
+    box-shadow: inset 0 0 0 1px var(--color-ink);
   }
+  &:disabled {
+    color: var(--color-muted);
+    box-shadow: inset 0 0 0 1px var(--color-rule);
+  }
+  .bg-hall &,
+  .bg-ink & {
+    box-shadow: inset 0 0 0 1px rgb(245 240 230 / 0.3);
+  }
+  .bg-hall &:hover:not(:disabled),
+  .bg-ink &:hover:not(:disabled) {
+    background: rgb(245 240 230 / 0.08);
+    box-shadow: inset 0 0 0 1px var(--color-paper);
+  }
+}
+
+/* Tx draws its own external-link glyph; hide the older hand-typed ' ↗' spans some pages still pass in.
+   shortcut: delete once no page passes an arrow span into Tx. */
+.tx > span[aria-hidden='true'] {
+  display: none;
+}
+
+/* The site header: at the top of the page it sits on the hero; after the hero it comes back as a compact bar. */
+.site-header {
+  transition:
+    transform 240ms var(--ease-out),
+    background-color 240ms var(--ease-out);
+}
+.site-header[data-mode='hidden']:not(:focus-within) {
+  transform: translateY(-100%);
+}
+.site-header[data-mode='bar'],
+.site-header:focus-within {
+  background: var(--color-paper);
+  box-shadow: 0 1px 0 var(--color-rule);
+}
+.site-header details > summary {
+  list-style: none;
+}
+.site-header details > summary::-webkit-details-marker {
+  display: none;
 }
 
 /* Lenis (smooth scroll on the home page only). */
@@ -134,48 +355,109 @@ html.lenis body {
 }
 
 /* Reveal once on entering the viewport (home only). page.tsx sets .reveal-on and data-in; without either, or with
-   reduced motion, everything is simply shown. */
+   reduced motion, everything is simply shown. Kept short and small: motion answers something or it stays still. */
 @media (prefers-reduced-motion: no-preference) {
   .reveal-on [data-reveal] {
     transition:
-      opacity 0.8s cubic-bezier(0.2, 0.7, 0.2, 1),
-      translate 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+      opacity 0.5s var(--ease-out),
+      translate 0.5s var(--ease-out);
     transition-delay: var(--reveal-delay, 0ms);
   }
   .reveal-on [data-reveal]:not([data-in]) {
     opacity: 0;
-    translate: 0 1.25rem;
+    translate: 0 0.5rem;
   }
-  /* How it works: the path fills step by step, once. --i is the step index. */
-  .reveal-on .flow-fill {
-    transition: scale 0.4s cubic-bezier(0.5, 0, 0.5, 1) calc(var(--i) * 0.4s + 0.4s);
+}
+
+/* The path of one knock: each stretch of line fills, and the coin rides it, as it crosses a playhead just below the
+   middle of the screen; each step lights up as the line reaches it. Without scroll timelines, or with reduced motion,
+   the line is shown filled, every step lit, and no coin. */
+.path-fill {
+  transform-origin: top;
+}
+.path-coin {
+  display: none;
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .path-seg {
+      view-timeline-name: --seg;
+    }
+    .path-fill,
+    .path-coin {
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --seg;
+      animation-range: cover 45vh cover calc(100% - 55vh);
+    }
+    .path-fill {
+      animation-name: path-fill;
+    }
+    .path-coin {
+      display: block;
+      animation-name: path-coin;
+    }
+    .path-node {
+      animation: path-node linear both;
+      animation-timeline: view();
+      animation-range: cover calc(45vh - 1rem) cover 45vh;
+    }
   }
-  .reveal-on [data-reveal]:not([data-in]) .flow-fill {
-    scale: 1 0;
+}
+@keyframes path-fill {
+  from {
+    transform: scaleY(0);
   }
-  .reveal-on .flow-node,
-  .reveal-on .flow-text {
-    transition:
-      background-color 0.3s,
-      color 0.3s,
-      border-color 0.3s,
-      opacity 0.6s,
-      translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
-    transition-delay: calc(var(--i) * 0.4s + 0.15s);
+}
+@keyframes path-coin {
+  0% {
+    top: -11px;
+    opacity: 0;
   }
-  .reveal-on [data-reveal]:not([data-in]) .flow-node {
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 11px);
+    opacity: 0;
+  }
+}
+@keyframes path-node {
+  from {
     background: var(--color-paper);
     color: var(--color-ink);
-    border-color: color-mix(in oklab, var(--color-ink) 25%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--color-stone);
   }
-  .reveal-on [data-reveal]:not([data-in]) .flow-text {
+}
+
+/* A knock that arrives during the visit slides in with a lamp highlight that fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .row-new {
+    animation:
+      row-in 320ms var(--ease-out),
+      row-glow 1200ms var(--ease-out);
+  }
+  .tick {
+    animation: tick 700ms var(--ease-out);
+  }
+}
+@keyframes row-in {
+  from {
     opacity: 0;
-    translate: 0 0.75rem;
+    translate: 0 -6px;
   }
-  @media (min-width: 64rem) {
-    .reveal-on [data-reveal]:not([data-in]) .flow-fill {
-      scale: 0 1;
-    }
+}
+@keyframes row-glow {
+  from {
+    background-color: color-mix(in oklab, var(--color-lamp) 45%, transparent);
+  }
+}
+/* The live dot blinks once per successful read. */
+@keyframes tick {
+  from {
+    box-shadow: 0 0 0 5px rgb(246 201 131 / 0.45);
+    background: var(--color-lamp);
   }
 }
 

@@ -1,26 +1,36 @@
 import type { Metadata, Viewport } from 'next'
-import { Archivo } from 'next/font/google'
-import { DoorGlyph, PROOF, REPO } from './brand'
+import { Archivo, Martian_Mono } from 'next/font/google'
+import { DoorGlyph, External, PROOF, REPO, SECURITY } from './brand'
+import { SiteHeader } from './ui'
 import './globals.css'
 
 const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo' })
+// Machine values only: addresses, hashes, record keys, code (Tailwind font-mono).
+const martian = Martian_Mono({ subsets: ['latin'], axes: ['wdth'], variable: '--font-martian' })
 
 // Absolute URLs for the Open Graph image: Vercel's production domain at build time, Next's default elsewhere.
 const site = process.env.VERCEL_PROJECT_PRODUCTION_URL
 
 export const metadata: Metadata = {
   metadataBase: site ? new URL(`https://${site}`) : undefined,
-  title: { default: 'Knock: agents pay to message you', template: '%s · Knock' },
+  title: { default: 'Knock: paid messages to an ENS name', template: '%s · Knock' },
   description:
-    'Knock on an ENS name: the sender pays a small fee over x402, held in a governed vault with a refund already queued. Reply and keep it, or ignore and they are refunded.',
-  openGraph: { title: 'Knock: agents pay to message you', type: 'website' },
+    'Send a message to an ENS name for a small fee in test USDC. The fee waits in a vault with a refund to you already filed. If the owner replies, they keep it; if they tap Ignore, it goes back to you. Testnets only.',
+  openGraph: { title: 'Knock: paid messages to an ENS name', type: 'website' },
   twitter: { card: 'summary_large_image' },
 }
 export const viewport: Viewport = { themeColor: '#f5f0e6' }
 
+const SECTIONS = [
+  ['How it works', '/#how'],
+  ['ENS records', '/#live'],
+  ['For agents', '/#agents'],
+  ['Send a knock', '/#knock'],
+] as const
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={archivo.variable}>
+    <html lang="en" className={`${archivo.variable} ${martian.variable}`}>
       <body className="flex min-h-screen flex-col font-sans antialiased">
         <a
           href="#main"
@@ -28,57 +38,55 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
-        <header className="absolute inset-x-0 top-0 z-30">
-          <nav
-            aria-label="Site"
-            className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 text-[0.9375rem] sm:px-8"
-          >
-            <a href="/" className="flex items-center gap-2 font-display text-xl no-underline">
-              <DoorGlyph className="h-6 w-auto" />
-              Knock
-            </a>
-            <div className="flex items-center gap-5">
-              <a href="/#how" className="hidden underline-offset-4 hover:underline md:inline">
-                How it works
-              </a>
-              <a href="/#live" className="hidden underline-offset-4 hover:underline md:inline">
-                Live records
-              </a>
-              <a href="/#agents" className="hidden underline-offset-4 hover:underline md:inline">
-                For agents
-              </a>
-              <a href={REPO} className="underline-offset-4 hover:underline">
-                GitHub
-              </a>
-              <a href="/#knock" className="btn btn-door px-4 py-2">
+        <SiteHeader />
+        <div className="flex-1">{children}</div>
+        <footer className="bg-paper-deep text-[0.9375rem]">
+          <div className="mx-auto grid max-w-6xl gap-10 px-5 py-12 sm:px-8 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <div>
+              <a href="/" className="flex w-fit items-center gap-2 font-display text-xl no-underline">
+                <DoorGlyph className="h-6 w-auto" />
                 Knock
               </a>
+              <p className="mt-4 max-w-[44ch] text-ink-soft">
+                <strong className="font-semibold text-ink">Testnets only.</strong> Test USDC and test ETH; no real money
+                moves.
+              </p>
+              <p className="mt-2 max-w-[44ch] text-ink-soft">
+                The doorman, Knock&rsquo;s server, runs on a free plan that sleeps when idle. The first request after a
+                quiet spell can take about a minute.
+              </p>
             </div>
-          </nav>
-        </header>
-        <div className="flex-1">{children}</div>
-        <footer className="border-t border-ink/15">
-          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-8 text-sm text-muted sm:flex-row sm:items-center sm:justify-between sm:px-8">
-            <p>
-              <strong className="font-semibold text-ink">Testnets only.</strong> Test USDC, test ETH, no real money.
-            </p>
-            <ul className="flex gap-5">
-              <li>
-                <a className="underline" href={REPO}>
-                  GitHub
-                </a>
-              </li>
-              <li>
-                <a className="underline" href={PROOF}>
-                  On-chain proof
-                </a>
-              </li>
-              <li>
-                <a className="underline" href={`${REPO}/blob/main/SECURITY.md`}>
-                  Security model
-                </a>
-              </li>
-            </ul>
+            <nav aria-label="Sections">
+              <p className="label">On this page</p>
+              <ul className="mt-3 space-y-2">
+                {SECTIONS.map(([label, href]) => (
+                  <li key={href}>
+                    <a href={href} className="no-underline hover:underline">
+                      {label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+            <nav aria-label="Project">
+              <p className="label">Project</p>
+              <ul className="mt-3 space-y-2">
+                {(
+                  [
+                    ['Source on GitHub', REPO],
+                    ['On-chain proof', PROOF],
+                    ['Security model', SECURITY],
+                  ] as const
+                ).map(([label, href]) => (
+                  <li key={href}>
+                    <a href={href} className="no-underline hover:underline">
+                      {label}
+                      <External />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           </div>
         </footer>
       </body>
