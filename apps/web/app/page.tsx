@@ -1,5 +1,6 @@
 'use client'
-// Home: the story (scroll-driven door), how a knock travels, then the live proof that nothing is hard-coded, the knock form and the feed.
+// Home: the story (scroll-driven door that opens onto the knock form and the feed), then how a knock works, the live
+// ENS records, the developer section, the name checker and the credits.
 // The only input is a name (?name= overrides the default); everything else is read live from ENS, the chain and the doorman.
 import { useEffect, useState } from 'react'
 import { Agents, AnyName, BuiltWith } from './_home/extras'
@@ -7,7 +8,7 @@ import { Feed } from './_home/feed'
 import { Flow } from './_home/flow'
 import { KnockForm } from './_home/knock-form'
 import { Live } from './_home/live'
-import { useReveal } from './_home/motion'
+import { lenisRef } from './_home/motion'
 import { Story } from './_home/story'
 import type { HomeData } from './_home/data'
 import { defaultName, load, loadProfile, vaultBalance, type FeedKnock } from './lib'
@@ -28,11 +29,12 @@ export default function Home() {
     loadProfile(name).then((profile) => set({ profile }))
   }, [])
 
-  // Feed and vault balance, every 10 s.
+  // Feed and vault balance, every 10 s while the tab is visible, and at once when it comes back.
   const r = d.r
   useEffect(() => {
     if (!r) return
     const get = () => {
+      if (document.hidden) return
       fetch(`${r.api}/knocks`)
         .then((x) => x.json())
         .then(
@@ -47,42 +49,45 @@ export default function Home() {
     }
     get()
     const t = setInterval(get, 10_000)
-    return () => clearInterval(t)
+    addEventListener('visibilitychange', get)
+    return () => {
+      clearInterval(t)
+      removeEventListener('visibilitychange', get)
+    }
   }, [r])
-
-  useReveal()
 
   // Smooth scroll, loaded lazily and only when motion is welcome.
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let lenis: { destroy(): void } | undefined
     let gone = false
     import('lenis').then(({ default: Lenis }) => {
-      if (!gone) lenis = new Lenis({ autoRaf: true, anchors: true, lerp: 0.12 })
+      if (!gone) lenisRef.current = new Lenis({ autoRaf: true, lerp: 0.1, wheelMultiplier: 0.9, anchors: { offset: 0 } })
     })
     return () => {
       gone = true
-      lenis?.destroy()
+      lenisRef.current?.destroy()
+      lenisRef.current = undefined
     }
   }, [])
 
   return (
     <main id="main">
       <Story {...d} />
-      <Flow {...d} />
-      <Live {...d} />
-      <section id="knock" aria-labelledby="knock-title" className="scroll-mt-4 border-t border-ink/15">
+      {/* No top border: the story's walk through the door ends on the same paper this section starts on. */}
+      <section id="knock" aria-labelledby="knock-title" className="scroll-mt-4">
         <div className="mx-auto grid max-w-6xl gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:py-28">
-          <div data-reveal className="min-w-0">
+          <div className="min-w-0">
             <KnockForm {...d} />
           </div>
-          <div data-reveal style={{ '--reveal-delay': '150ms' } as React.CSSProperties} className="min-w-0">
+          <div className="min-w-0">
             <Feed {...d} />
           </div>
         </div>
       </section>
-      <AnyName />
+      <Flow {...d} />
+      <Live {...d} />
       <Agents {...d} />
+      <AnyName />
       <BuiltWith {...d} />
     </main>
   )
