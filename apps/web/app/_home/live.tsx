@@ -165,7 +165,7 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
                 {r ? (
                   <>
                     The vault&rsquo;s {r.symbol} balance, read on {r.chain.name} by your browser every 10 s. Vault{' '}
-                    <a href={explorerAddress(r, r.vault)} target="_blank" rel="noreferrer" className="font-mono underline">
+                    <a href={explorerAddress(r, r.vault)} target="_blank" rel="noreferrer" className="font-mono whitespace-nowrap underline">
                       {short(r.vault)}
                     </a>
                     .

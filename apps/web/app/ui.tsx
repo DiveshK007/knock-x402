@@ -91,7 +91,7 @@ export function Tx({ href, children }: { href: string; children: React.ReactNode
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="whitespace-nowrap underline"
+      className="tx whitespace-nowrap underline"
     >
       {children}
       <External />

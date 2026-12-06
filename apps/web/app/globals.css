@@ -315,6 +315,12 @@
   }
 }
 
+/* Tx draws its own external-link glyph; hide the older hand-typed ' ↗' spans some pages still pass in.
+   shortcut: delete once no page passes an arrow span into Tx. */
+.tx > span[aria-hidden='true'] {
+  display: none;
+}
+
 /* The site header: at the top of the page it sits on the hero; after the hero it comes back as a compact bar. */
 .site-header {
   transition:
