@@ -393,7 +393,7 @@ export function DoorPoster({ name, hidden, state = 0 }: { name: string; hidden?:
   const fs = Math.min(4.6, 46 / Math.max(8, name.length))
   return (
     <div className={`absolute inset-0 transition-opacity duration-700 ${hidden ? 'opacity-0' : 'opacity-100'}`}>
-      <div className="story-floor absolute inset-x-0 bottom-0 bg-[#e6dccb]" />
+      <div className="story-floor absolute inset-x-0 bottom-0 bg-[#f1e3cb]" />
       <svg viewBox="0 0 180 325" className="story-door absolute -translate-x-1/2 -translate-y-1/2">
         <defs>
           <linearGradient id="lacquer" x1="0" x2="1">
