@@ -2,13 +2,14 @@
 
 1. Creates the Space (HF_SPACE, default <your HF user>/knock-doorman) if needed.
 2. Sets the doorman's settings from .env as Space *secrets* (values never printed or put in the repo).
-3. Uploads the committed repo (git archive HEAD) + apps/doorman/seed.json if present + a Space README.
+3. Uploads the committed repo (git archive HEAD) + a Space README; the knock history goes in as the KNOCK_SEED_B64 secret.
 Needs `hf auth login` with a write token. Run: pnpm deploy:space   Prints the Space URL: set it as PUBLIC_DOORMAN_URL.
-Free Spaces have no persistent disk: on a restart the doorman starts again from seed.json.
+Spaces have no persistent disk: on a restart the doorman starts again from the seed. (Docker Spaces need HF PRO.)
 Docs: https://huggingface.co/docs/hub/spaces-sdks-docker (app_port, user 1000),
 https://huggingface.co/docs/huggingface_hub/guides/manage-spaces (add_space_secret).
 """
 
+import base64
 import io
 import os
 import re
@@ -62,18 +63,17 @@ def main() -> None:
     user = api.whoami()["name"]
     repo = os.environ.get("HF_SPACE") or f"{user}/knock-doorman"
     api.create_repo(repo, repo_type="space", space_sdk="docker", exist_ok=True)
-    for k in KEYS:
-        if env.get(k):
-            api.add_space_secret(repo, k, env[k])
-    print(f"secrets set on {repo}: {', '.join(k for k in KEYS if env.get(k))}")
+    secrets = {k: env[k] for k in KEYS if env.get(k)}
+    seed = ROOT / "apps/doorman/seed.json"  # knock history from `pnpm doorman:export`, kept private as a secret
+    if seed.exists():
+        secrets["KNOCK_SEED_B64"] = base64.b64encode(seed.read_bytes()).decode()
+    for k, v in secrets.items():
+        api.add_space_secret(repo, k, v)
+    print(f"secrets set on {repo}: {', '.join(secrets)}")
 
     with tempfile.TemporaryDirectory() as tmp:
         archive = subprocess.run(["git", "archive", "HEAD"], cwd=ROOT, check=True, capture_output=True).stdout
         tarfile.open(fileobj=io.BytesIO(archive)).extractall(tmp, filter="data")
-        seed = ROOT / "apps/doorman/seed.json"
-        if seed.exists():
-            (Path(tmp) / "apps/doorman/seed.json").write_bytes(seed.read_bytes())
-            print("including apps/doorman/seed.json (imported only into an empty database)")
         (Path(tmp) / "README.md").write_text(
             "---\ntitle: Knock doorman\nemoji: 🚪\ncolorFrom: red\ncolorTo: yellow\nsdk: docker\napp_port: 7860\n"
             "pinned: false\nshort_description: Agents pay over x402 to message an ENS name\n---\n\n"

@@ -2,19 +2,10 @@
 // It contains DOORMAN_KEY, so it is never printed: macOS pbcopy, else written to .env.railway (gitignored).
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { DOORMAN_KEYS } from './doorman-env'
 import { getEnvValue } from './dotenv'
 
-const keys = [
-  'ENS_NAME',
-  'DOORMAN_KEY',
-  'VAULT_ADDRESS',
-  'FACILITATOR_URL',
-  'PUBLIC_BASE_URL',
-  'TELEGRAM_BOT_TOKEN',
-  'TELEGRAM_CHAT_ID',
-  'SEPOLIA_RPC_URL',
-  'BASE_SEPOLIA_RPC_URL',
-]
+const keys = DOORMAN_KEYS
 const missing = keys.filter((k) => !getEnvValue(k) && !k.endsWith('RPC_URL'))
 if (missing.length) console.log(`warning: not set yet: ${missing.join(', ')}`)
 const lines = [...keys.filter(getEnvValue).map((k) => `${k}=${getEnvValue(k)}`), 'DB_PATH=/data/knock.sqlite'] // volume path

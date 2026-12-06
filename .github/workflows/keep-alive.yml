@@ -1,0 +1,17 @@
+# Render's free web services sleep after 15 minutes without requests and lose their disk when they do.
+# Pinging /health every 5 minutes keeps the doorman awake (one service fits Render's 750 free hours a month).
+# The URL is the repository variable DOORMAN_URL (set with: gh variable set DOORMAN_URL --body <url>).
+name: keep-alive
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    if: vars.DOORMAN_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -m 120 --retry 2 --retry-delay 10 "$DOORMAN_URL/health"
+        env:
+          DOORMAN_URL: ${{ vars.DOORMAN_URL }}

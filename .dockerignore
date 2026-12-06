@@ -6,3 +6,4 @@
 **/*.sqlite*
 .vercel
 apps/web/.next
+apps/doorman/seed.json

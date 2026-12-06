@@ -53,9 +53,13 @@ const vault = isVault ? openVault({ address: payTo, chain, account: doorman, rpc
 const publicBase = env('PUBLIC_BASE_URL').replace(/\/$/, '')
 
 const db = openDb(process.env.DB_PATH || new URL('knock.sqlite', import.meta.url).pathname)
-// seed.json (written by `pnpm doorman:export`, never committed) carries the history to a fresh host.
+// History for a fresh host (`pnpm doorman:export`): KNOCK_SEED_B64 (a private host variable) or seed.json
+// (gitignored). Imported only into an empty database, so a host without a persistent disk restarts from it.
 const seedFile = new URL('seed.json', import.meta.url)
-if (existsSync(seedFile)) console.log(`seeded ${seedIfEmpty(db, JSON.parse(readFileSync(seedFile, 'utf8')))} knocks`)
+const seed = process.env.KNOCK_SEED_B64
+  ? Buffer.from(process.env.KNOCK_SEED_B64, 'base64').toString('utf8')
+  : existsSync(seedFile) && readFileSync(seedFile, 'utf8')
+if (seed) console.log(`seeded ${seedIfEmpty(db, JSON.parse(seed))} knocks`)
 const getKnock = db.prepare<[string], Knock>('SELECT * FROM knocks WHERE id = ?')
 const setRequestTx = db.prepare(`UPDATE knocks SET refundRequestTx = ? WHERE id = ?`)
 const setDelivered = db.prepare(
