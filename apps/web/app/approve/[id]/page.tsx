@@ -138,7 +138,7 @@ export default function Approve() {
     return (
       <Narrow>
         <h1 className="font-display text-[clamp(2.2rem,8vw,3rem)]">
-          {/no such knock/i.test(error) ? 'No knock behind this link.' : 'This knock could not be opened.'}
+          {/no such knock/i.test(error) ? 'No knock behind this link' : 'This knock can’t be opened right now'}
         </h1>
         <p role="alert" className="mt-5 rounded-lg border border-door/40 bg-door/5 p-4 break-words text-door-deep">
           {/no such knock/i.test(error)

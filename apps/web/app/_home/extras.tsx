@@ -483,42 +483,48 @@ export function Agents({ name, r }: HomeData) {
                     )}
                   </p>
                   {rows.length > 0 && (
-                    <div className="mt-3 overflow-x-auto">
-                      <table className="w-full min-w-[30rem] text-left text-[0.875rem]">
-                        <caption className="sr-only">Payment terms from the 402, compared with the ENS records</caption>
-                        <thead className="text-muted">
-                          <tr>
-                            <th scope="col" className="py-1.5 pr-3 font-normal">
-                              Term
-                            </th>
-                            <th scope="col" className="py-1.5 pr-3 font-normal">
-                              Value
-                            </th>
-                            <th scope="col" className="py-1.5 font-normal">
-                              Meaning
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map(([field, value, ok, means]) => (
+                    <table className="mt-3 w-full text-left text-[0.875rem]">
+                      <caption className="sr-only">Payment terms from the 402, compared with the ENS records</caption>
+                      <thead className="text-muted">
+                        <tr>
+                          <th scope="col" className="py-1.5 pr-3 font-normal">
+                            Term
+                          </th>
+                          <th scope="col" className="py-1.5 pr-3 font-normal">
+                            Value<span className="sm:hidden"> and meaning</span>
+                          </th>
+                          <th scope="col" className="hidden py-1.5 font-normal sm:table-cell">
+                            Meaning
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map(([field, value, ok, means]) => {
+                          const meaning = (
+                            <>
+                              {ok !== undefined && (
+                                <span className={`font-semibold ${ok ? 'text-moss' : 'text-door-deep'}`}>
+                                  {ok ? 'Matches' : 'Does not match'}:{' '}
+                                </span>
+                              )}
+                              {means}
+                            </>
+                          )
+                          return (
                             <tr key={field} className="border-t border-ink/10 align-top">
-                              <th scope="row" className="py-2 pr-3 font-mono font-normal">
+                              <th scope="row" className="py-2 pr-3 font-mono font-normal [overflow-wrap:anywhere]">
                                 {field}
                               </th>
-                              <td className="py-2 pr-3 font-mono break-all">{value}</td>
-                              <td className="py-2">
-                                {ok !== undefined && (
-                                  <span className={`font-semibold ${ok ? 'text-moss' : 'text-door-deep'}`}>
-                                    {ok ? 'Matches' : 'Does not match'}:{' '}
-                                  </span>
-                                )}
-                                {means}
+                              <td className="py-2 pr-3">
+                                <span className="font-mono break-all">{value}</span>
+                                <span className="mt-1 block sm:hidden">{meaning}</span>
                               </td>
+                              <td className="hidden py-2 sm:table-cell">{meaning}</td>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          )
+                        })}
+                      </tbody>
+                    </table>
                   )}
                   {probe.raw !== undefined && (
                     <details className="mt-3 text-[0.875rem]">
