@@ -1,5 +1,6 @@
 # Render's free web services sleep after 15 minutes without requests and lose their disk when they do.
 # Pinging /health every 10 minutes keeps the doorman awake (one service fits Render's 750 free hours a month).
+# GitHub fired this schedule once in 18 hours on Dec 6, so an UptimeRobot check every 5 minutes does the real work; this stays as a backup.
 # The URL is the repository variable DOORMAN_URL (set with: gh variable set DOORMAN_URL --body <url>).
 name: keep-alive
 on:

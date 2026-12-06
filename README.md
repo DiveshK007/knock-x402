@@ -75,7 +75,7 @@ As of December 7, 2026: 10 paid knocks, 2 replied (fee kept), 1 ignored (refunde
 3. A finished knock, as its sender sees it: [replied](https://knock-x402.vercel.app/k/aa06915f-3589-4114-949f-d005b72aac68) and [refunded](https://knock-x402.vercel.app/k/3b4e6d8b-9547-4b67-bb2e-0be3d5e32f62), each with its transactions.
 4. The owner's screen for a knock still waiting: [refund #11](https://knock-x402.vercel.app/approve/8c8bf1d1-7be7-4040-95ce-d162b755bdfd). Anyone can look; only the vault owner's wallet can sign.
 
-The doorman runs on a free tier that sleeps when idle: the first request after a quiet spell can take up to a minute.
+The doorman runs on Render's free tier, kept awake by an uptime check every 5 minutes; if it ever does sleep, the first request takes up to a minute.
 
 ### With a wallet, a terminal or an agent
 
@@ -259,7 +259,7 @@ The tool reads everything from ENS and pays from `SENDER_KEY` in the repo `.env`
 
 - Testnets only (Sepolia for ENS, Base Sepolia for payments and the vault); payers in the demo are classmates.
 - The doorman is a single trusted service with a hot key and a SQLite file; if it is down, knocks cannot be paid or decided (funds stay safe in the vault).
-- Render's free tier has no persistent disk, so the doorman restarts from a seed of the knock history (`KNOCK_SEED_B64`); knocks made after the last seed are forgotten on a restart (their payments and refunds stay on chain). A GitHub Actions ping keeps it awake.
+- Render's free tier has no persistent disk, so the doorman restarts from a seed of the knock history (`KNOCK_SEED_B64`); knocks made after the last seed are forgotten on a restart (their payments and refunds stay on chain). An UptimeRobot check every 5 minutes keeps it awake (the scheduled GitHub Actions ping stays as a backup, but GitHub runs it rarely).
 - The approve page uses the wallet the browser injects (Phantom preferred). The Telegram notice opens it inside Phantom on the phone; WalletConnect is not wired, and MetaMask mobile's in-app browser rejected our transactions in testing.
 - Reply's release is built against the current `txCounter`; a refund request landing between preparing and submitting invalidates it. The owner taps Reply again: the page reads the refund's on-chain state and offers only what is left.
 - Silent knocks are not auto-refunded: after the 1-day lock, the owner still approves (or ignores) them.
