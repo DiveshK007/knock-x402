@@ -65,6 +65,7 @@ const RAP = 0.3 // seconds per rap; three raps per knock
 const RAILS = 14
 
 const easeOut = (x: number) => 1 - (1 - x) ** 3
+const isWide = (w: number, h: number) => (w >= 1024 && w / h >= 1.15) || (w >= 640 && w / h >= 1.6)
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
 const lerp = THREE.MathUtils.lerp
 
@@ -74,7 +75,7 @@ const lerp = THREE.MathUtils.lerp
 // `truck` slides the camera left while a lens shift keeps the door in place, so the reveal shows depth without
 // tilting the street. `f` walks the camera through the doorway into the hall (0 outside, 1 inside).
 function frame(cam: THREE.PerspectiveCamera, w: number, h: number, dolly: number, truck: number, f: number) {
-  const wide = (w >= 1024 && w / h >= 1.15) || (w >= 640 && w / h >= 1.6)
+  const wide = isWide(w, h)
   const short = wide && h < 560
   const H = wide ? (short ? 0.62 : 0.7) : 0.4
   const cy = wide ? (short ? 0.58 : 0.5) : 0.33
@@ -272,7 +273,9 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
     dt = Math.min(dt, 1 / 30)
     if (k.knockReq) (k.knockAt = t), (k.knockReq = false)
     if (k.prevP < 0) k.prevP = p // opened mid-page: no knock for a step already passed
-    if (k.prevP < 0.14 && p >= 0.14) k.knockAt = t // one knock each time step 1 arrives
+    // Stacked layouts: step 1 plays a little later, once the hero's caption plate has cleared the door.
+    const s1 = isWide(size.width, size.height) ? 0 : 0.12
+    if (k.prevP < 0.14 + s1 && p >= 0.14 + s1) k.knockAt = t // one knock each time step 1 arrives
     k.prevP = p
     // A rap lifts the ring slowly and lets it fall fast; the door shudders when it lands.
     const kt = t - k.knockAt
@@ -304,7 +307,7 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
     leaf.current!.position.z = -0.16 - Math.sin(t * 80) * 0.006 * k.shake
     ring.current!.rotation.x = -swing - k.lift
     // Step 1: the envelope comes up to the door and slides through the letter slot (scrubbed by scroll, reversible).
-    const ep = (p - 0.06) / 0.2
+    const ep = (p - 0.06 - s1 * 1.2) / 0.2
     const m = letter.current
     if (m) {
       m.visible = !!letterMap && ep > 0 && ep < 1
