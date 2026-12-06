@@ -3,7 +3,7 @@
 // ENS records, the developer section, the name checker and the credits.
 // The only input is a name (?name= overrides the default); everything else is read live from ENS, the chain and the doorman.
 import { useEffect, useState } from 'react'
-import { Agents, AnyName, BuiltWith } from './_home/extras'
+import { Agents, AnyName, BuiltWith, Replay } from './_home/extras'
 import { Feed } from './_home/feed'
 import { Flow } from './_home/flow'
 import { KnockForm } from './_home/knock-form'
@@ -85,9 +85,10 @@ export default function Home() {
         </div>
       </section>
       <Flow {...d} />
+      <Replay {...d} />
       <Live {...d} />
       <Agents {...d} />
-      <AnyName />
+      <AnyName {...d} />
       <BuiltWith {...d} />
     </main>
   )
