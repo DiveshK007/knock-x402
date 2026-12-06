@@ -80,5 +80,5 @@ Create a key at https://developers.uniswap.org/dashboard → `UNISWAP_API_KEY` i
 ## 10. Submit (YOU)
 
 1. The demo video: `.video/knock-demo.mp4` with your voiceover (see step 5 above), uploaded; its link goes in the submission.
-2. Submit the feedback forms with the notes in FEEDBACK.md: Bloxchain https://forms.gle/DKkTisEkeEeh7nay7 and (if Uniswap is a go) https://developers.uniswap.org/hackathon-feedback.
+2. ✅ **Bloxchain form submitted Dec 7** (Uniswap skipped: no swap ran). Submit the feedback forms with the notes in FEEDBACK.md: Bloxchain https://forms.gle/DKkTisEkeEeh7nay7 and (if Uniswap is a go) https://developers.uniswap.org/hackathon-feedback.
 3. ETHGlobal: repo https://github.com/DiveshK007/knock-x402, live link, video, prizes ENS + ParticleCS (+ Uniswap), Finalist option on. Deadline 19:30 IST.

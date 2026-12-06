@@ -4,6 +4,8 @@ Notes on sponsor tools and docs: VERIFY results that differed from the spec, bug
 
 ## For the Bloxchain form (summary)
 
+Submitted Dec 7, 2026 (about 01:20 IST): Base Sepolia vault, @bloxchain/sdk 2.0.2 and @bloxchain/contracts 2.0.0, setup "multiple actors sharing one governed Account", developer experience 4 of 5, friction and wish as below.
+
 - Worked well: `flowReadiness()` answers "is this flow open?" in one call and names every gap; `txIdFromReceipt` and `waitForTransactionAndAssertInner` make outcomes explicit; the official address catalog in `@bloxchain/contracts` removed every hard-coded address; `simulationMode: 'skip'` made it possible to put a real revert on chain for the demo.
 - Friction: the guard-controller page shows `extractTxIdFromReceipt` (not exported in 2.0.2) and omits `approveTimeLockExecutionWithMetaTx` / `cancelTimeLockExecutionWithMetaTx`; the meta-transactions page recommends `signMessage({ raw })`, which contradicts SDK core patterns (EIP-191 prefix breaks recovery); two meta-txs from one signer need the integrator to set `nonce + 1` by hand.
 - Wish: a helper that returns EIP-712 typed data for a remote signer and accepts the signature back, since that is the natural phone-approval flow.
