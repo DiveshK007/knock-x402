@@ -79,7 +79,7 @@ export function Story(d: HomeData) {
         curtain.current.style.opacity = String(ss(0.62, 0.86, e))
         curtain.current.style.backgroundColor = `color-mix(in oklab, var(--color-paper) ${Math.round(ss(0.8, 0.98, e) * 100)}%, #f7d29a)`
       }
-      if (beats.current) beats.current.style.opacity = walking.current ? '0' : String(1 - ss(0, 0.3, e))
+      if (beats.current) beats.current.style.opacity = walking.current ? '0' : String(1 - ss(0, 0.18, e))
       api.current?.invalidate()
     }
     const measure = () => {
@@ -110,6 +110,15 @@ export function Story(d: HomeData) {
     beats.current?.querySelectorAll('[data-door]').forEach((el) => io.observe(el))
     return () => io.disconnect()
   }, [])
+
+  // A real knock arrived (the 10 s feed poll grew): the door knocks, if it is on screen. Never on the first load.
+  const seen = useRef<number>(undefined)
+  useEffect(() => {
+    if (!feed) return
+    if (seen.current !== undefined && feed.length > seen.current && (track.current?.getBoundingClientRect().bottom ?? 0) > 0)
+      api.current?.knock()
+    seen.current = feed.length
+  }, [feed])
 
   // Every link to #knock (hero, step 3, the header button) walks through the door instead of jumping: a timed Lenis
   // scroll down the same track, so it is the scroll story played for you. Any wheel, touch or key hands control back.
