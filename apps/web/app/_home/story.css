@@ -1,0 +1,85 @@
+/* Story layout. Wide screens: copy on the left, the door on the right. Elsewhere: the door on top, clear of the header,
+   and an opaque caption plate under it. The "wide" test must match frame() in door-3d.tsx:
+   (w >= 1024 and w/h >= 1.15) or (w >= 640 and w/h >= 1.6); short wide screens (h < 560) get a smaller, lower door. */
+
+.story-door {
+  top: 33%;
+  left: 50%;
+  height: 40svh;
+}
+.story-floor {
+  top: 53%; /* the step's bottom edge: door centre + half its height */
+}
+.story-beat {
+  display: flex;
+  align-items: flex-end;
+  min-height: 78svh;
+}
+.story-beat[data-hero] {
+  align-items: flex-start;
+  min-height: 100svh;
+  padding-top: 56svh;
+}
+.story-plate {
+  pointer-events: auto;
+  width: 100%;
+  border-top: 1px solid color-mix(in oklab, var(--color-ink) 15%, transparent);
+  background: var(--color-paper);
+  padding: 1.25rem 0 2rem;
+}
+.story-spacer {
+  height: 90svh;
+}
+
+/* Stacked: a plate fades as it rises into the door, so the knock and the opening are never hidden behind text.
+   Opacity only, on the compositor; browsers without scroll timelines keep the plate opaque. */
+@supports (animation-timeline: view()) {
+  .story-plate {
+    animation: story-plate-exit linear both;
+    animation-timeline: view(block 54svh 0px);
+    animation-range: exit 0px exit 240px;
+  }
+}
+@keyframes story-plate-exit {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 64rem) and (min-aspect-ratio: 23/20), (min-width: 40rem) and (min-aspect-ratio: 8/5) {
+  .story-door {
+    top: 50%;
+    left: 67%;
+    height: 70svh;
+  }
+  .story-floor {
+    top: 85%;
+  }
+  .story-beat,
+  .story-beat[data-hero] {
+    align-items: center;
+    min-height: 100svh;
+    padding: 6rem 0 4rem;
+  }
+  .story-plate {
+    border: 0;
+    background: none;
+    padding: 0;
+    animation: none;
+  }
+  .story-copy {
+    max-width: min(33rem, 48vw);
+  }
+  .story-spacer {
+    height: 120svh;
+  }
+  @media (max-height: 35rem) {
+    .story-door {
+      top: 58%;
+      height: 62svh;
+    }
+    .story-floor {
+      top: 89%;
+    }
+  }
+}

@@ -1,18 +1,29 @@
 'use client'
 // The 3D door: three.js through react-three-fiber, loaded lazily by story.tsx (never on /k or /approve).
 // It is framed exactly over the SVG poster so the swap does not jump. Scroll drives it: crossing into step 1 knocks
-// three times, the fanlight lights up (someone is home), and the last step swings the door open onto a warm hall.
+// three times, the fanlight lights up (someone is home), the last step swings the door open, and the threshold after
+// the story walks the camera through the doorway into the lit hall. It renders on demand: scroll, the pointer and a
+// running animation ask for frames; a still door costs nothing.
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-type Props = { name: string; progress: RefObject<number>; onReady: () => void }
+export type DoorApi = { invalidate(): void; knock(): void }
+type Props = {
+  name: string
+  progress: RefObject<number> // 0..1 through the story's beats
+  enter: RefObject<number> // 0..1 through the threshold after the last beat
+  api: RefObject<DoorApi | null>
+  onReady: () => void
+}
 
 export default function Door3D(props: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(true)
   const [ready, setReady] = useState(false)
+  // Few cores: one pixel per CSS pixel and no shadows from the start.
+  const [lite] = useState(() => navigator.hardwareConcurrency <= 4)
   // Stop rendering once the story has scrolled away.
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting))
@@ -25,13 +36,15 @@ export default function Door3D(props: Props) {
       className={`absolute inset-0 transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}
     >
       <Canvas
-        shadows
-        dpr={[1, 1.75]}
-        frameloop={visible ? 'always' : 'never'}
+        shadows={lite ? false : 'percentage'}
+        dpr={lite ? 1 : [1, 1.5]}
+        frameloop={visible ? 'demand' : 'never'}
         camera={{ fov: 30, near: 0.1, far: 60 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.NeutralToneMapping // keeps the lacquer red and stucco close to the CSS tokens
+          gl.shadowMap.autoUpdate = false // only the leaf and the knocker move: redraw shadows when they do
+          gl.shadowMap.needsUpdate = true
         }}
       >
         <Scene
@@ -49,17 +62,35 @@ export default function Door3D(props: Props) {
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b)
 const RAP = 0.3 // seconds per rap; three raps per knock
 
-// Same box as the SVG poster (viewBox 180 x 325 = 1.8 x 3.25 world units, centre at world y 1.425):
-// wide screens 74% of the height with its centre 68% across, phones 44% of the height with its centre 30% down.
-function frame(cam: THREE.PerspectiveCamera, w: number, h: number, dolly: number) {
-  const wide = w >= 768
-  const t = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))
-  const d = 3.25 / (2 * t * (wide ? 0.74 : 0.44))
+const easeOut = (x: number) => 1 - (1 - x) ** 3
+
+// Same box as the SVG poster (viewBox 180 x 325 = 1.8 x 3.25 world units, centre at world y 1.425) and the same
+// layout switch as story.css: side by side on wide screens (70% of the height, centre 67% across; 62% and lower on
+// short landscape screens), stacked elsewhere (40% of the height, centre 33% down, clear of the header).
+// `truck` slides the camera left while a lens shift keeps the door in place, so the reveal shows depth without
+// tilting the street. `f` walks the camera through the doorway into the hall (0 outside, 1 inside).
+function frame(cam: THREE.PerspectiveCamera, w: number, h: number, dolly: number, truck: number, f: number) {
+  const wide = (w >= 1024 && w / h >= 1.15) || (w >= 640 && w / h >= 1.6)
+  const short = wide && h < 560
+  const H = wide ? (short ? 0.62 : 0.7) : 0.4
+  const cy = wide ? (short ? 0.58 : 0.5) : 0.33
+  const cx = wide ? 0.67 : 0.5
+  cam.fov = 30
+  const t = Math.tan(THREE.MathUtils.degToRad(15))
+  const d = 3.25 / (2 * t * H)
   const halfH = t * d
-  const x = wide ? -0.36 * halfH * (w / h) : 0
-  const y = 1.425 - (wide ? 0 : 0.4 * halfH)
-  cam.position.set(x * (1 - dolly), y - dolly * 0.25, d * (1 - dolly))
-  cam.lookAt(cam.position.x, cam.position.y, 0)
+  const x0 = -(cx - 0.5) * 2 * halfH * (w / h) - truck * d
+  const y0 = 1.425 - (0.5 - cy) * 2 * halfH - dolly * 0.25
+  const z0 = d * (1 - dolly)
+  const fx = easeOut(Math.min(1, f * 1.6)) // x and y line up with the doorway in the first 60%: lean in
+  const fz = f * f * (3 - 2 * f) // z travels the whole way: step through
+  const x = THREE.MathUtils.lerp(x0 * (1 - dolly), 0, fx)
+  const y = THREE.MathUtils.lerp(y0, 1.12, fx)
+  cam.position.set(x, y, THREE.MathUtils.lerp(z0, -2.7, fz))
+  cam.filmOffset = cam.getFilmWidth() * truck * (1 - fx)
+  cam.fov = 30 + 20 * smooth(0.5, 1, f) // a wider lens inside the hall
+  cam.updateProjectionMatrix()
+  cam.lookAt(x, THREE.MathUtils.lerp(y0, 1.2, fx), cam.position.z - 5)
 }
 
 // The brass letter plate, engraved with the name in the page's own wide grotesk.
@@ -110,12 +141,13 @@ function glowTexture() {
   return tex
 }
 
-function Scene({ name, progress, onReady }: Props) {
-  const { gl, scene, camera, size } = useThree()
-  const world = useRef<THREE.Group>(null)
+function Scene({ name, progress, enter, api, onReady }: Props) {
+  const { gl, scene, camera, size, invalidate } = useThree()
+  const setDpr = useThree((x) => x.setDpr)
   const leaf = useRef<THREE.Group>(null)
   const ring = useRef<THREE.Group>(null)
   const glass = useRef<THREE.MeshStandardMaterial>(null)
+  const glowMat = useRef<THREE.MeshStandardMaterial>(null)
   const hall = useRef<THREE.PointLight>(null)
   const spill = useRef<THREE.SpotLight>(null)
   const plate = useMemo(() => plateTexture(name), [name])
@@ -128,27 +160,54 @@ function Scene({ name, progress, onReady }: Props) {
     const pm = new THREE.PMREMGenerator(gl)
     const env = pm.fromScene(new RoomEnvironment(), 0.04).texture
     scene.environment = env
-    scene.environmentIntensity = 0.35
+    scene.environmentIntensity = 0.3
     pm.dispose()
+    invalidate()
     return () => {
       scene.environment = null
       env.dispose()
     }
-  }, [gl, scene])
+  }, [gl, scene, invalidate])
 
-  const s = useRef({ open: 0, lit: 0, turn: 0, tilt: 0, shake: 0, knockAt: -9, lastRap: -1, prevP: -1, px: 0, py: 0 })
+  const s = useRef({
+    open: 0,
+    lit: 0,
+    turn: 0,
+    lift: 0,
+    hover: false,
+    shake: 0,
+    knockAt: -9,
+    knockReq: false,
+    lastRap: -1,
+    prevP: -1,
+    px: 0,
+    ppx: 0,
+    shadowKey: '',
+    slow: 0,
+    frames: 0,
+  })
   useEffect(() => {
     const k = s.current
+    const knock = () => {
+      k.knockReq = true // stamped with the clock on the next frame
+      invalidate()
+    }
+    api.current = { invalidate, knock }
     const fine = matchMedia('(pointer: fine)').matches
     const move = (e: PointerEvent) => {
       k.px = (e.clientX / innerWidth) * 2 - 1
-      k.py = (e.clientY / innerHeight) * 2 - 1
+      invalidate()
     }
     if (fine) addEventListener('pointermove', move, { passive: true })
+    // One knock when the door first appears: the page's single unprompted moment, and only at the top.
+    const first = setTimeout(() => (progress.current ?? 0) < 0.08 && knock(), 900)
     const raf = requestAnimationFrame(() => onReady())
     return () => {
       removeEventListener('pointermove', move)
+      clearTimeout(first)
       cancelAnimationFrame(raf)
+      api.current = null
+      document.body.style.cursor = ''
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -156,42 +215,91 @@ function Scene({ name, progress, onReady }: Props) {
   useFrame((state, dt) => {
     const k = s.current
     const p = progress.current ?? 0
+    const e = enter.current ?? 0
     const t = state.clock.elapsedTime
-    dt = Math.min(dt, 0.1)
-    // One knock when the door first appears (the page's single unprompted moment), one each time step 1 arrives.
-    if (k.knockAt === -9 && t > 0.9 && p < 0.08) k.knockAt = t
+    dt = Math.min(dt, 1 / 30)
+    if (k.knockReq) (k.knockAt = t), (k.knockReq = false)
     if (k.prevP < 0) k.prevP = p // opened mid-page: no knock for a step already passed
-    if (k.prevP < 0.14 && p >= 0.14) k.knockAt = t
+    if (k.prevP < 0.14 && p >= 0.14) k.knockAt = t // one knock each time step 1 arrives
     k.prevP = p
     // A rap lifts the ring slowly and lets it fall fast; the door shudders when it lands.
     const kt = t - k.knockAt
+    const knocking = kt >= 0 && kt < RAP * 3
     let swing = 0
-    if (kt >= 0 && kt < RAP * 3) {
+    if (knocking) {
       const ph = (kt % RAP) / RAP
       swing = 0.7 * (ph < 0.62 ? Math.sin((ph / 0.62) * (Math.PI / 2)) : Math.cos(((ph - 0.62) / 0.38) * (Math.PI / 2)))
     }
-    const rap = kt >= 0 && kt < RAP * 3 ? Math.floor(kt / RAP) : -1
+    const rap = knocking ? Math.floor(kt / RAP) : -1
     if (rap !== k.lastRap) {
       if (k.lastRap >= 0) k.shake = 1 // the previous rap just landed
       k.lastRap = rap
     }
     k.shake = THREE.MathUtils.damp(k.shake, 0, 14, dt)
 
-    k.open = THREE.MathUtils.damp(k.open, smooth(0.72, 0.97, p), 4, dt)
-    k.lit = THREE.MathUtils.damp(k.lit, smooth(0.18, 0.4, p), 3, dt)
-    const turn = -0.24 * smooth(0.36, 0.62, p) * (1 - smooth(0.72, 0.95, p)) + k.px * 0.07
-    k.turn = THREE.MathUtils.damp(k.turn, turn, 3, dt)
-    k.tilt = THREE.MathUtils.damp(k.tilt, k.py * 0.025, 3, dt)
+    // Scroll is already smoothed by Lenis: follow it closely (lambda 10) instead of smoothing it a second time.
+    const openTo = smooth(0.72, 0.97, p)
+    const litTo = smooth(0.18, 0.4, p)
+    const turnTo = smooth(0.36, 0.62, p) * (1 - smooth(0.72, 0.95, p))
+    k.open = THREE.MathUtils.damp(k.open, openTo, 10, dt)
+    k.lit = THREE.MathUtils.damp(k.lit, litTo, 3, dt)
+    k.turn = THREE.MathUtils.damp(k.turn, turnTo, 10, dt)
+    k.ppx = THREE.MathUtils.damp(k.ppx, k.px, 3, dt)
+    k.lift = THREE.MathUtils.damp(k.lift, k.hover ? 0.12 : 0, 12, dt)
 
-    world.current!.rotation.set(k.tilt, k.turn, 0)
-    leaf.current!.rotation.y = k.open * 1.3
+    const flood = smooth(0.45, 1, e) // the hall light floods the view as the camera crosses the threshold
+    leaf.current!.rotation.y = k.open * 1.3 + 0.3 * smooth(0, 0.35, e) // wide enough to walk past
     leaf.current!.position.z = -0.16 - Math.sin(t * 80) * 0.006 * k.shake
-    ring.current!.rotation.x = -swing
+    ring.current!.rotation.x = -swing - k.lift
     glass.current!.emissiveIntensity = 0.08 + k.lit * 1.5
-    hall.current!.intensity = k.lit * 1.2 + k.open * 7
-    spill.current!.intensity = k.open * 26
-    frame(camera as THREE.PerspectiveCamera, size.width, size.height, k.open * 0.16)
+    hall.current!.intensity = k.lit * 1.2 + k.open * 7 + 18 * flood
+    spill.current!.intensity = k.open * 26 * (1 - smooth(0.3, 0.7, e))
+    glowMat.current!.emissiveIntensity = 0.9 + 7 * flood
+    gl.toneMappingExposure = 1 + 1.6 * flood
+    frame(camera as THREE.PerspectiveCamera, size.width, size.height, k.open * 0.16, (0.13 * k.turn + 0.04 * k.ppx) * (1 - e), e)
+
+    // Shadows: redraw the map only when something that casts one has moved.
+    const key = `${leaf.current!.rotation.y.toFixed(4)} ${leaf.current!.position.z.toFixed(4)} ${ring.current!.rotation.x.toFixed(3)}`
+    if (key !== k.shadowKey) (gl.shadowMap.needsUpdate = true), (k.shadowKey = key)
+
+    // Keep drawing only while something is still on its way.
+    const busy =
+      knocking ||
+      k.shake > 1e-3 ||
+      Math.abs(k.open - openTo) > 1e-4 ||
+      Math.abs(k.lit - litTo) > 1e-3 ||
+      Math.abs(k.turn - turnTo) > 1e-4 ||
+      Math.abs(k.ppx - k.px) > 1e-3 ||
+      Math.abs(k.lift - (k.hover ? 0.12 : 0)) > 1e-3
+    if (busy) invalidate()
+
+    // Adaptive quality: if animated frames average over 25 ms, drop to one pixel per CSS pixel.
+    if (busy && state.viewport.dpr > 1) {
+      k.slow += dt
+      if (++k.frames === 40) {
+        if (k.slow / 40 > 0.025) setDpr(1)
+        k.slow = k.frames = 0
+      }
+    }
   })
+
+  // The brass knocker: click or tap it to knock.
+  const knockerEvents = {
+    onClick: (ev: { stopPropagation(): void }) => {
+      ev.stopPropagation()
+      api.current?.knock()
+    },
+    onPointerOver: () => {
+      s.current.hover = true
+      document.body.style.cursor = 'pointer'
+      invalidate()
+    },
+    onPointerOut: () => {
+      s.current.hover = false
+      document.body.style.cursor = ''
+      invalidate()
+    },
+  }
 
   const wall = useMemo(() => {
     const shape = new THREE.Shape([
@@ -212,13 +320,15 @@ function Scene({ name, progress, onReady }: Props) {
 
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#e2d8c6', 1.45]} />
+      <hemisphereLight args={['#ffffff', '#e2d8c6', 1.3]} />
+      {/* High and in front, with a soft edge: the doorcase shades the wall without hard grey wedges. */}
       <directionalLight
-        position={[-5, 5.5, 4]}
-        intensity={2.5}
-        color="#fffaf1"
+        position={[-3, 7, 6]}
+        intensity={2.7}
+        color="#fff6e8"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
+        shadow-radius={4}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
         shadow-camera-left={-4}
@@ -228,13 +338,13 @@ function Scene({ name, progress, onReady }: Props) {
         shadow-camera-near={0.5}
         shadow-camera-far={20}
       />
-      <group ref={world} position={[0, 0, 0]}>
+      <group>
         {/* stucco wall with an arched opening, pavement, step */}
         <mesh geometry={wall} castShadow receiveShadow>
           <meshStandardMaterial color="#fbf6ec" roughness={1} />
         </mesh>
-        <mesh rotation-x={-Math.PI / 2} position={[0, -0.17, 6]} receiveShadow>
-          <planeGeometry args={[32, 12]} />
+        <mesh rotation-x={-Math.PI / 2} position={[0, -0.17, 20]} receiveShadow>
+          <planeGeometry args={[60, 60]} />
           <meshStandardMaterial color="#d9cfbd" roughness={1} />
         </mesh>
         <mesh position={[0, -0.085, 0.24]} castShadow receiveShadow>
@@ -348,6 +458,11 @@ function Scene({ name, progress, onReady }: Props) {
               {brass}
             </mesh>
           </group>
+          {/* an invisible, finger-sized target over the knocker */}
+          <mesh position={[0.5, 1.58, 0.09]} {...knockerEvents}>
+            <circleGeometry args={[0.17, 24]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
           <mesh position={[0.5, 1.24, 0.06]} castShadow>
             <sphereGeometry args={[0.042, 24, 16]} />
             {brass}
@@ -370,7 +485,13 @@ function Scene({ name, progress, onReady }: Props) {
         </mesh>
         <mesh position={[0, 1.5, -4.08]}>
           <planeGeometry args={[3, 3]} />
-          <meshStandardMaterial color="#2a1d14" emissive="#ffffff" emissiveMap={glow} emissiveIntensity={0.9} />
+          <meshStandardMaterial
+            ref={glowMat}
+            color="#2a1d14"
+            emissive="#ffffff"
+            emissiveMap={glow}
+            emissiveIntensity={0.9}
+          />
         </mesh>
         <pointLight ref={hall} position={[0.2, 2.3, -1.4]} color="#ffc27a" intensity={0} distance={6} decay={1.6} />
         <primitive object={spillAt} position={[0, -0.17, 2.2]} />
@@ -393,5 +514,5 @@ function Scene({ name, progress, onReady }: Props) {
 const brassProps = { color: '#cda553', metalness: 1, roughness: 0.26 }
 
 function Lacquer() {
-  return <meshPhysicalMaterial color="#a3341f" roughness={0.45} clearcoat={1} clearcoatRoughness={0.16} />
+  return <meshPhysicalMaterial color="#a3341f" roughness={0.45} clearcoat={1} clearcoatRoughness={0.28} />
 }

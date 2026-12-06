@@ -1,12 +1,27 @@
 'use client'
-// The scroll story. A sticky stage holds the door; four beats scroll over it. Scrolling knocks, lights and opens the door.
-// The 3D door loads lazily, only with WebGL and when motion is welcome; the SVG door is the poster and the fallback.
+// The scroll story. A sticky stage holds the door; four beats scroll over it. Scrolling knocks, lights and opens the
+// door, then a threshold after the last beat walks the camera through the doorway and the hall light fades to the
+// page's paper, where #knock (the form and the feed) begins. Every "Knock" link plays that same walk.
+// The 3D door loads lazily, after first paint, only with WebGL and when motion is welcome; the SVG door is the poster
+// and the fallback (it opens at step 3 without moving).
 import dynamic from 'next/dynamic'
 import { Component, useEffect, useRef, useState } from 'react'
-import { explorerAddress, fmt, short } from '../lib'
+import { explorerAddress, explorerTx, fmt, short, type FeedKnock } from '../lib'
+import { STATUS, ago, useNow } from '../ui'
 import { lockLabel, type HomeData } from './data'
+import type { DoorApi } from './door-3d'
+import { lenisRef } from './motion'
+import './story.css'
 
 const Door3D = dynamic(() => import('./door-3d'), { ssr: false })
+
+// The builder's own real knocks, for visitors without a wallet: NEXT_PUBLIC_DEMO_KNOCKS="replied:<id>,pending:<id>".
+const demo: Record<string, string> = Object.fromEntries(
+  (process.env.NEXT_PUBLIC_DEMO_KNOCKS ?? '')
+    .split(',')
+    .map((x) => x.trim().split(':') as [string, string])
+    .filter(([kind, id]) => kind && id),
+)
 
 function canRender3D() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -19,106 +34,214 @@ function canRender3D() {
   }
 }
 
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
+const ss = (a: number, b: number, x: number) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2)
+
 export function Story(d: HomeData) {
   const { name, r, feed, balance, error } = d
   const track = useRef<HTMLElement>(null)
-  const progress = useRef(0) // 0..1 through the story, read by the 3D scene every frame
+  const beats = useRef<HTMLDivElement>(null)
+  const spacer = useRef<HTMLDivElement>(null)
+  const curtain = useRef<HTMLDivElement>(null)
+  const progress = useRef(0) // 0..1 through the beats, read by the 3D scene every frame
+  const enter = useRef(0) // 0..1 through the threshold: the walk through the door
+  const walking = useRef(false) // a Knock link is playing the walk: the copy steps aside
+  const api = useRef<DoorApi | null>(null)
   const [use3d, setUse3d] = useState(false)
   const [ready, setReady] = useState(false)
+  const [poster, setPoster] = useState<0 | 1 | 2>(0) // poster door: closed, lit, open
 
+  // 3D only after first paint, when the browser is idle, so it never competes with ENS resolution.
   useEffect(() => {
-    setUse3d(canRender3D())
-    const onScroll = () => {
-      const el = track.current
-      if (!el) return
-      const box = el.getBoundingClientRect()
-      progress.current = Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - innerHeight)))
-    }
-    onScroll()
-    addEventListener('scroll', onScroll, { passive: true })
-    addEventListener('resize', onScroll)
-    return () => {
-      removeEventListener('scroll', onScroll)
-      removeEventListener('resize', onScroll)
-    }
+    const go = () => setUse3d(canRender3D())
+    if (!('requestIdleCallback' in window)) return void setTimeout(go, 300)
+    const id = requestIdleCallback(go, { timeout: 1500 })
+    return () => cancelIdleCallback(id)
   }, [])
+
+  // Scroll position -> progress and enter. Geometry is cached (a ResizeObserver refreshes it), so a scroll event is
+  // two divisions and three style writes. Lenis is the only smoothing; the door follows this value directly.
+  const walkOn = use3d && ready
+  useEffect(() => {
+    const g = { top: 0, beats: 1, spacer: 0 }
+    const update = () => {
+      const y = scrollY - g.top
+      const travel = Math.max(1, g.beats - innerHeight)
+      progress.current = clamp01(y / travel)
+      const e = g.spacer ? clamp01((y - travel) / g.spacer) : 0
+      enter.current = e
+      if (curtain.current) {
+        // The hall light floods the view, then cools to the page's paper: #knock starts on the same colour.
+        curtain.current.style.opacity = String(ss(0.62, 0.86, e))
+        curtain.current.style.backgroundColor = `color-mix(in oklab, var(--color-paper) ${Math.round(ss(0.8, 0.98, e) * 100)}%, #f7d29a)`
+      }
+      if (beats.current) beats.current.style.opacity = walking.current ? '0' : String(1 - ss(0, 0.3, e))
+      api.current?.invalidate()
+    }
+    const measure = () => {
+      if (!track.current || !beats.current) return
+      g.top = track.current.getBoundingClientRect().top + scrollY
+      g.beats = beats.current.offsetHeight
+      g.spacer = spacer.current?.offsetHeight ?? 0
+      update()
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(track.current!)
+    ro.observe(document.body)
+    addEventListener('scroll', update, { passive: true })
+    return () => {
+      ro.disconnect()
+      removeEventListener('scroll', update)
+    }
+  }, [walkOn])
+
+  // The poster has no animation: it shows the door lit at steps 1 and 2 and open at step 3.
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (es) =>
+        es.forEach((e) => e.isIntersecting && setPoster(Number((e.target as HTMLElement).dataset.door) as 0 | 1 | 2)),
+      { rootMargin: '-50% 0px -50% 0px' },
+    )
+    beats.current?.querySelectorAll('[data-door]').forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [])
+
+  // Every link to #knock (hero, step 3, the header button) walks through the door instead of jumping: a timed Lenis
+  // scroll down the same track, so it is the scroll story played for you. Any wheel, touch or key hands control back.
+  useEffect(() => {
+    if (!walkOn) return
+    const onClick = (ev: MouseEvent) => {
+      const a = (ev.target as Element | null)?.closest?.('a[href="#knock"], a[href="/#knock"]')
+      const lenis = lenisRef.current
+      const to = document.getElementById('knock')
+      if (!a || !lenis || !to || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
+      ev.preventDefault()
+      ev.stopPropagation() // ours, not Lenis's own anchor scroll
+      const top = to.getBoundingClientRect().top
+      walking.current = top > innerHeight // only hide the copy when the walk crosses the story
+      const stop = () => {
+        walking.current = false
+        for (const t of ['wheel', 'touchstart', 'keydown'] as const) removeEventListener(t, stop)
+        dispatchEvent(new Event('scroll'))
+      }
+      for (const t of ['wheel', 'touchstart', 'keydown'] as const) addEventListener(t, stop, { passive: true })
+      lenis.scrollTo(to, {
+        duration: Math.min(3, 1.1 + (Math.abs(top) / innerHeight) * 0.3),
+        easing: easeInOut,
+        force: true,
+        onComplete: () => {
+          stop()
+          if (a.hasAttribute('data-focus-message')) document.getElementById('message')?.focus({ preventScroll: true })
+        },
+      })
+    }
+    addEventListener('click', onClick, true)
+    return () => removeEventListener('click', onClick, true)
+  }, [walkOn])
+
+  // "Send an unpaid request": the probe lives far below the story, so jump there rather than replay the whole walk.
+  const toProbe = (ev: React.MouseEvent) => {
+    const el = document.getElementById('probe') ?? document.getElementById('agents')
+    if (!el) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    if (lenisRef.current) lenisRef.current.scrollTo(el, { immediate: true, force: true })
+    else el.scrollIntoView()
+    if (el.id === 'probe') (el.matches('button') ? el : el.querySelector('button'))?.focus({ preventScroll: true })
+  }
 
   const price = r ? fmt(r, r.price) : 'a small fee'
   const counts = (s: string) => feed?.filter((k) => k.status === s).length ?? 0
-  const unknockable = `${name || 'This name'} cannot be knocked on right now, so there is nothing to read here.`
-  const cta = (
-    <a href="#knock" className="btn btn-door">
-      Knock on {name || 'a name'}
-    </a>
-  )
+  const unknockable = `Can't read ${name || 'the name'}'s records right now.`
 
   return (
     <section ref={track} aria-labelledby="story-title" className="relative">
       <div className="sticky top-0 h-svh overflow-hidden bg-paper" aria-hidden="true">
-        <DoorPoster name={name} hidden={ready} />
+        <DoorPoster name={name} hidden={ready} state={poster} />
         {use3d && (
           <Fallback onError={() => (setUse3d(false), setReady(false))}>
-            <Door3D name={name} progress={progress} onReady={() => setReady(true)} />
+            <Door3D name={name} progress={progress} enter={enter} api={api} onReady={() => setReady(true)} />
           </Fallback>
         )}
+        <div ref={curtain} className="pointer-events-none absolute inset-0 opacity-0" />
       </div>
 
-      <div className="pointer-events-none relative -mt-[100svh]">
-        <Beat hero>
-          <h1 id="story-title" className="font-display text-[clamp(2.6rem,6vw,5rem)]">
-            Agents will DM you for free.
+      <div ref={beats} className="pointer-events-none relative -mt-[100svh] transition-opacity duration-300">
+        <Beat hero door={0}>
+          <h1 id="story-title" className="font-display text-[clamp(2.5rem,5.6vw,4.75rem)]">
+            Paid messages for ENS names
           </h1>
-          <p className="mt-5 max-w-[34ch] text-lg text-ink/80 sm:text-xl">
-            Knock makes them pay to reach {name || 'you'}, and makes ignoring them free.
+          <p className="mt-5 max-w-[40ch] text-lg text-ink/80 sm:text-xl">
+            Send {name || 'an ENS name'} a message for {price}. If they reply, they keep the fee. If they tap Ignore, it
+            goes back to you at once. Agents use the same endpoint from code.
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            {cta}
-            <a href="#live" className="btn btn-ghost">
-              See it running live
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <a href="#knock" data-focus-message className="btn btn-door">
+              Knock on {name || 'a name'}
+            </a>
+            <a href="#knock" className="font-semibold underline underline-offset-4">
+              See recent knocks
             </a>
           </div>
           {error ? (
-            <p
-              role="status"
-              className="mt-6 max-w-[46ch] rounded-lg border border-door/40 bg-door/5 p-3.5 text-door-deep"
-            >
-              {name || 'This name'} cannot be knocked on right now.{' '}
+            <p role="status" className="mt-6 max-w-[46ch] rounded border border-door/40 bg-door/5 p-3.5 text-door-deep">
+              {name || 'This name'} can&apos;t receive knocks right now.{' '}
               <a href="#live" className="font-semibold underline">
-                See what its ENS records are missing
+                See which ENS records are missing
               </a>
               .
             </p>
           ) : (
-            <Proof {...d} />
+            <Latest {...d} />
           )}
-          {use3d && <p className="mt-10 hidden text-sm text-muted md:block">Scroll, and the door answers.</p>}
+          <NoWallet onProbe={toProbe} />
+          {walkOn && (
+            <p className="mt-6 text-sm text-muted">
+              Scroll to follow one knock, or{' '}
+              <button type="button" className="font-semibold text-ink underline" onClick={() => api.current?.knock()}>
+                knock on the door
+              </button>{' '}
+              yourself.
+            </p>
+          )}
         </Beat>
 
-        <Beat id="pay" step={1} title="Knock makes them pay.">
+        <Beat id="pay" step={1} door={1} title={`The sender pays ${price}`}>
           <p>
-            Before a message reaches you, the sender pays {price} over x402. It is one EIP-3009 signature: no gas, no
-            account, no approval transaction. Agents do it in code; people do it in their wallet.
+            Before the message is delivered, the sender signs one payment for {price}: no gas, no token approval, no
+            account. A person signs in their wallet; an agent signs in code. The standards are x402 (payment over HTTP)
+            and EIP-3009 (a signed USDC transfer).
           </p>
           <Fact>
-            {r
-              ? `knock.price on ${name} reads ${r.price}: that is ${price}.`
-              : error
-                ? unknockable
-                : 'Reading the price from ENS…'}
+            {r ? (
+              <>
+                Price from {name}&apos;s ENS record <span className="font-mono">knock.price</span>, read just now:{' '}
+                <span className="font-mono">{r.price}</span> base units = {price}.
+              </>
+            ) : error ? (
+              unknockable
+            ) : (
+              'Reading the price from ENS…'
+            )}
           </Fact>
         </Beat>
 
-        <Beat id="vault" step={2} title="The fee waits in a vault, refund already queued.">
+        <Beat id="vault" step={2} door={1} title="The fee is held, refund filed">
           <p>
-            The payment lands in a Bloxchain governed vault{r ? ` on ${r.chain.name}` : ''}. In the same moment the
-            doorman queues a refund to the sender behind {lockLabel(feed)}. The doorman can queue refunds; it cannot pay
-            itself, and a mined revert proves it.
+            The payment goes into a Bloxchain vault{r ? ` on ${r.chain.name}` : ''}, not to the owner. Knock&apos;s
+            server, the doorman, files a refund to the sender at once, behind {lockLabel(feed)}. It can file refunds but
+            can&apos;t move money anywhere else: it tried, and the transaction reverted.
           </p>
           <Fact>
             {r ? (
               <>
                 Vault{' '}
-                <a className="pointer-events-auto underline" href={explorerAddress(r, r.vault)}>
+                <a className="pointer-events-auto font-mono underline" href={explorerAddress(r, r.vault)}>
                   {short(r.vault)}
                 </a>{' '}
                 holds {balance === undefined ? '…' : fmt(r, balance)} right now.
@@ -131,22 +254,25 @@ export function Story(d: HomeData) {
           </Fact>
         </Beat>
 
-        <Beat id="decide" step={3} title="Reply and keep it. Ignore it and they are refunded.">
+        <Beat id="decide" step={3} door={2} title="The owner replies or ignores">
           <p>
-            Your phone gets the message. Reply, and your wallet signs a cancel of the refund and a release of the fee to
-            you. Tap Ignore, and one signature approves the queued refund: the sender has their money back at once, no
-            waiting out the lock.
+            The owner gets the message on Telegram with a link. Reply: two wallet signatures cancel the refund and pay
+            the fee to the owner. Ignore: one signature sends the refund now, without waiting for the time lock. Knock
+            pays the gas for both.
           </p>
           <Fact>
             {feed
-              ? `${feed.length} knock${feed.length === 1 ? '' : 's'} so far: ${counts('REPLIED')} replied, ${counts('REFUNDED')} refunded, ${counts('DELIVERED')} waiting for an answer.`
+              ? `${feed.length} knock${feed.length === 1 ? '' : 's'} so far: ${counts('REPLIED')} replied, ${counts('REFUNDED')} refunded, ${counts('DELIVERED')} awaiting reply.`
               : error
                 ? unknockable
                 : 'Reading the knocks from the doorman…'}
           </Fact>
-          <div className="mt-6">{cta}</div>
+          <a href="#knock" data-focus-message className="btn btn-door mt-2">
+            Send a knock to {name || 'a name'}
+          </a>
         </Beat>
       </div>
+      {walkOn && <div ref={spacer} aria-hidden="true" className="story-spacer" />}
     </section>
   )
 }
@@ -162,88 +288,113 @@ class Fallback extends Component<{ onError: () => void; children: React.ReactNod
 function Beat({
   id,
   step,
+  door,
   title,
   hero,
   children,
 }: {
   id?: string
   step?: number
+  door: 0 | 1 | 2 // the poster's state while this beat is on screen
   title?: string
-  hero?: boolean // phones: start just under the door (its bottom is at ~52svh) and run past the fold if tall
+  hero?: boolean
   children: React.ReactNode
 }) {
   return (
-    <div
-      id={id}
-      className={`flex min-h-svh md:items-center md:pt-0 md:pb-0 ${hero ? 'items-start pt-[54svh] pb-6' : 'items-end pb-6'}`}
-    >
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-8">
-        <div className="pointer-events-auto rounded-xl bg-paper/92 p-5 shadow-[0_8px_30px_-12px_rgb(28_25_21/0.35)] backdrop-blur-sm sm:p-7 md:max-w-[33rem] lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none">
-          {title ? (
-            <>
-              <h2 className="flex items-baseline gap-4 font-display text-[clamp(1.9rem,3.6vw,3rem)]">
-                <span className="font-sans text-base font-semibold tracking-normal text-door tabular-nums">
-                  {step}/3
-                </span>
-                {title}
-              </h2>
-              <div className="mt-5 max-w-[46ch] space-y-4 text-ink/85 sm:text-lg">{children}</div>
-            </>
-          ) : (
-            children
-          )}
+    <div id={id} data-door={door} data-hero={hero || undefined} className="story-beat">
+      <div className="story-plate">
+        <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+          <div className="story-copy">
+            {title ? (
+              <>
+                <p className="label text-[0.8125rem] font-semibold text-muted">{step} of 3</p>
+                <h2 className="mt-2 font-display text-[clamp(1.6rem,3vw,2.5rem)]">{title}</h2>
+                <div className="mt-4 max-w-[46ch] space-y-4 text-ink/85 sm:text-lg">{children}</div>
+              </>
+            ) : (
+              children
+            )}
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
-// Live facts under the hero buttons, from the data the page already polls. Bars while loading, not zeros.
-function Proof({ r, feed, feedError, balance }: HomeData) {
-  const n = (s?: string) => (feed ? (s ? feed.filter((k) => k.status === s).length : feed.length) : undefined)
-  const facts: [string, string | number | undefined][] = [
-    ['Knocks paid', n()],
-    ['Refunds queued', n('DELIVERED')],
-    ['Replied', n('REPLIED')],
-    ['In the vault', r && balance !== undefined ? fmt(r, balance) : undefined],
-  ]
+// One line that proves it is live: the most recent real knock, read from the feed the page already polls.
+function Latest({ r, feed, feedError }: HomeData) {
+  const now = useNow(30_000)
+  const k = feed?.reduce<FeedKnock | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined)
+  let line: React.ReactNode
+  if (feedError)
+    line = "The doorman isn't answering right now. It sleeps when idle; the first request can take about 50 s."
+  else if (feed && !k) line = 'No knocks yet.'
+  else if (k && r) {
+    const amount = fmt(r, k.amount)
+    line = (
+      <>
+        Latest knock: {k.senderEns ?? <span className="font-mono">{short(k.sender)}</span>} paid{' '}
+        {k.paymentTx ? (
+          <a className="underline" href={explorerTx(r, k.paymentTx)}>
+            {amount}
+          </a>
+        ) : (
+          amount
+        )}
+        , {ago(k.createdAt, now)}. {STATUS[k.status]?.label ?? k.status}.
+      </>
+    )
+  } else line = <span className="inline-block h-4 w-64 max-w-full animate-pulse rounded bg-ink/10 align-middle" />
   return (
-    <div className="mt-7">
-      <p className="flex items-center gap-2 text-[0.8125rem] font-semibold text-muted">
-        <span className="relative flex size-2" aria-hidden="true">
-          <span className="absolute inline-flex size-full animate-ping rounded-full bg-door opacity-50 motion-reduce:hidden" />
-          <span className="relative inline-flex size-2 rounded-full bg-door" />
-        </span>
-        Live on testnet, from the chain and the doorman
-      </p>
-      <dl className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-0">
-        {facts.map(([label, value], i) => (
-          <div key={label} className={`min-w-0 sm:pr-5 ${i ? 'sm:border-l sm:border-ink/15 sm:pl-5' : ''}`}>
-            <dt className="text-[0.8125rem] text-muted">{label}</dt>
-            <dd className="mt-0.5 text-lg font-semibold whitespace-nowrap tabular-nums">
-              {value ?? (feedError && i < 3 ? '–' : <span className="inline-block h-4 w-10 animate-pulse rounded bg-ink/10 align-middle" />)}
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <p className="mt-7 flex items-start gap-2.5 text-[0.9375rem] text-ink/80">
+      <span aria-hidden="true" className="mt-[0.45em] size-2 shrink-0 rounded-full bg-brass" />
+      <span>{line}</span>
+    </p>
+  )
+}
+
+// Real things to open without a wallet: the unpaid 402, a finished knock, and the owner's screen.
+function NoWallet({ onProbe }: { onProbe: (ev: React.MouseEvent) => void }) {
+  return (
+    <div className="mt-6 text-[0.9375rem]">
+      <p className="label text-[0.8125rem] font-semibold text-muted">No wallet? Try these</p>
+      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+        <li>
+          <a href="#probe" onClick={onProbe} className="underline underline-offset-4">
+            Send an unpaid request
+          </a>
+        </li>
+        {demo.replied && (
+          <li>
+            <a href={`/k/${demo.replied}`} className="underline underline-offset-4">
+              Open a finished knock
+            </a>
+          </li>
+        )}
+        {demo.pending && (
+          <li>
+            <a href={`/approve/${demo.pending}`} className="underline underline-offset-4">
+              Open the owner&apos;s screen
+            </a>
+          </li>
+        )}
+      </ul>
     </div>
   )
 }
 
 const Fact = ({ children }: { children: React.ReactNode }) => (
-  <p className="border-l-2 border-brass pl-3 text-[0.9375rem] text-brass-ink">{children}</p>
+  <p className="readout text-[0.9375rem] text-brass-ink">{children}</p>
 )
 
-// The door as SVG, laid out like the 3D scene: right of centre on wide screens, upper half on phones.
-export function DoorPoster({ name, hidden }: { name: string; hidden?: boolean }) {
+// The door as SVG, laid out like the 3D scene (story.css): right of centre on wide screens, top on the rest.
+// state 1 lights the fanlight (someone is home); state 2 shows the leaf swung open onto the warm hall.
+export function DoorPoster({ name, hidden, state = 0 }: { name: string; hidden?: boolean; state?: 0 | 1 | 2 }) {
   const fs = Math.min(4.6, 46 / Math.max(8, name.length))
   return (
     <div className={`absolute inset-0 transition-opacity duration-700 ${hidden ? 'opacity-0' : 'opacity-100'}`}>
-      <div className="absolute inset-x-0 bottom-0 h-[24%] bg-[#ddd3c2] md:h-[13%]" />
-      <svg
-        viewBox="0 0 180 325"
-        className="absolute top-[30%] left-1/2 h-[44svh] -translate-x-1/2 -translate-y-1/2 md:top-1/2 md:left-[68%] md:h-[74svh]"
-      >
+      <div className="story-floor absolute inset-x-0 bottom-0 bg-[#e6dccb]" />
+      <svg viewBox="0 0 180 325" className="story-door absolute -translate-x-1/2 -translate-y-1/2">
         <defs>
           <linearGradient id="lacquer" x1="0" x2="1">
             <stop offset="0" stopColor="#8e2b19" />
@@ -255,8 +406,13 @@ export function DoorPoster({ name, hidden }: { name: string; hidden?: boolean })
             <stop offset="1" stopColor="#9c7428" />
           </linearGradient>
           <radialGradient id="glass" cx=".5" cy="1" r="1">
-            <stop offset="0" stopColor="#f4d9a4" />
-            <stop offset="1" stopColor="#7b6a55" />
+            <stop offset="0" stopColor={state ? '#ffe2ae' : '#f4d9a4'} />
+            <stop offset="1" stopColor={state ? '#f6c983' : '#7b6a55'} />
+          </radialGradient>
+          <radialGradient id="hall" cx=".55" cy=".35" r=".8">
+            <stop offset="0" stopColor="#ffe2ae" />
+            <stop offset=".45" stopColor="#d98f45" />
+            <stop offset="1" stopColor="#4a3426" />
           </radialGradient>
         </defs>
         {/* entablature, pilasters, arch */}
@@ -283,37 +439,47 @@ export function DoorPoster({ name, hidden }: { name: string; hidden?: boolean })
         })}
         <path d="M78 79a12 12 0 0 1 24 0z" fill="#f3eee4" />
         <rect x="40" y="79" width="100" height="6" fill="#f3eee4" />
-        {/* door leaf and six raised panels */}
-        <rect x="40.5" y="85" width="99" height="220" fill="url(#lacquer)" />
-        {[
-          [97, 36],
-          [145, 60],
-          [229, 54],
-        ].flatMap(([y, h]) =>
-          [52, 94].map((x) => (
-            <g key={`${x}-${y}`}>
-              <rect x={x} y={y} width="34" height={h} rx="1.2" fill="#000" opacity=".22" />
-              <rect x={x + 2.2} y={y + 2.2} width="29.6" height={h - 4.4} rx="1" fill="url(#lacquer)" />
-              <rect x={x + 2.2} y={y + 2.2} width="29.6" height="1" fill="#fff" opacity=".12" />
-            </g>
-          )),
+        {state === 2 ? (
+          <>
+            {/* open: the lit hall, and the leaf seen edge-on against the hinge */}
+            <rect x="40.5" y="85" width="99" height="220" fill="url(#hall)" />
+            <path d="M40.5 85 L58 95 L58 295 L40.5 305z" fill="url(#lacquer)" />
+          </>
+        ) : (
+          <>
+            {/* door leaf and six raised panels */}
+            <rect x="40.5" y="85" width="99" height="220" fill="url(#lacquer)" />
+            {[
+              [97, 36],
+              [145, 60],
+              [229, 54],
+            ].flatMap(([y, h]) =>
+              [52, 94].map((x) => (
+                <g key={`${x}-${y}`}>
+                  <rect x={x} y={y} width="34" height={h} rx="1.2" fill="#000" opacity=".22" />
+                  <rect x={x + 2.2} y={y + 2.2} width="29.6" height={h - 4.4} rx="1" fill="url(#lacquer)" />
+                  <rect x={x + 2.2} y={y + 2.2} width="29.6" height="1" fill="#fff" opacity=".12" />
+                </g>
+              )),
+            )}
+            {/* knocker, knob, letter plate with the name */}
+            <circle cx="90" cy="139" r="2.8" fill="url(#brass)" />
+            <circle cx="90" cy="147.5" r="8.4" fill="none" stroke="url(#brass)" strokeWidth="2.4" />
+            <circle cx="90" cy="181" r="4" fill="url(#brass)" />
+            <rect x="69" y="209" width="42" height="15" rx="1.2" fill="url(#brass)" />
+            <rect x="74" y="211.2" width="32" height="3.6" rx=".6" fill="#5b4316" opacity=".55" />
+            <text
+              x="90"
+              y="221.4"
+              textAnchor="middle"
+              fontSize={fs}
+              fill="#3d2c0c"
+              style={{ fontFamily: 'var(--font-archivo)', fontVariationSettings: "'wdth' 125", fontWeight: 800 }}
+            >
+              {name}
+            </text>
+          </>
         )}
-        {/* knocker, knob, letter plate with the name */}
-        <circle cx="90" cy="139" r="2.8" fill="url(#brass)" />
-        <circle cx="90" cy="147.5" r="8.4" fill="none" stroke="url(#brass)" strokeWidth="2.4" />
-        <circle cx="90" cy="181" r="4" fill="url(#brass)" />
-        <rect x="69" y="209" width="42" height="15" rx="1.2" fill="url(#brass)" />
-        <rect x="74" y="211.2" width="32" height="3.6" rx=".6" fill="#5b4316" opacity=".55" />
-        <text
-          x="90"
-          y="221.4"
-          textAnchor="middle"
-          fontSize={fs}
-          fill="#3d2c0c"
-          style={{ fontFamily: 'var(--font-archivo)', fontVariationSettings: "'wdth' 125", fontWeight: 800 }}
-        >
-          {name}
-        </text>
         {/* step */}
         <rect x="4" y="305" width="172" height="17" rx="1" fill="#cfc4b1" />
       </svg>
