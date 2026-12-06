@@ -1,11 +1,24 @@
 'use client'
-// (i) Knock any name, (j) For agents, (k) Built with.
-import { useState } from 'react'
+// (i) Check any ENS name, (j) For agents, (k) Built with, (l) Replay of one real knock.
+import { fromJson } from '@knock/sdk/json'
 import { KEYS, encodeEvmAsset, ensClient, getEnsData, parsePaymentPreference } from '@knock/sdk/resolve'
-import { getAddress, isAddress, isAddressEqual, type Address } from 'viem'
+import { useEffect, useState } from 'react'
+import { getAddress, isAddress, isAddressEqual, type Address, type Hex } from 'viem'
 import { normalize, toCoinType } from 'viem/ens'
 import { PROOF, REPO, code } from '../brand'
-import { apiOf, defaultName, ensApp, fmt, load, short, type Resolved } from '../lib'
+import {
+  apiOf,
+  chainClient,
+  defaultName,
+  demoKnocks,
+  ensApp,
+  explorerTx,
+  fmt,
+  load,
+  short,
+  type Knock,
+  type Resolved,
+} from '../lib'
 import { CopyButton } from '../ui'
 import type { HomeData } from './data'
 
@@ -600,6 +613,177 @@ export function BuiltWith({ name }: HomeData) {
             </div>
           ))}
         </dl>
+      </div>
+    </section>
+  )
+}
+
+// (l) One real knock, start to finish: the builder's own demo knock (NEXT_PUBLIC_DEMO_KNOCKS), replayed from the
+// doorman's record and the block times of its transactions. Hidden when the variable is unset.
+type Beat = { label: string; at?: number; tx?: string; clock: 'block' | 'doorman' }
+
+const dur = (s: number) =>
+  s < 10
+    ? `${s.toFixed(1)} s`
+    : s < 90
+      ? `${Math.round(s)} s`
+      : s < 5400
+        ? `${Math.round(s / 60)} min`
+        : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`
+
+export function Replay({ r }: HomeData) {
+  const demo = demoKnocks()
+  const id = demo.replied ?? demo.refunded
+  const [k, setK] = useState<Knock>()
+  const [beats, setBeats] = useState<Beat[]>()
+  const [failed, setFailed] = useState(false)
+  const [shown, setShown] = useState(Infinity) // how many beats are visible; Play counts up from 0
+  const [motion, setMotion] = useState(false)
+
+  useEffect(() => setMotion(!matchMedia('(prefers-reduced-motion: reduce)').matches), [])
+  useEffect(() => {
+    if (!r || !id) return
+    let gone = false
+    ;(async () => {
+      const res = await fetch(`${r.api}/knocks/${encodeURIComponent(id)}`)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const v = fromJson<Knock>(await res.text())
+      if (gone) return
+      setK(v)
+      const pc = chainClient(r.chain)
+      // Block time of each transaction; a failed read leaves that beat without a time instead of guessing one.
+      const when = (hash: string | null) =>
+        hash
+          ? pc
+              .getTransactionReceipt({ hash: hash as Hex })
+              .then((x) => pc.getBlock({ blockNumber: x.blockNumber }))
+              .then((b) => Number(b.timestamp) * 1000, () => undefined)
+          : Promise.resolve(undefined)
+      const [paid, filed, ...acts] = await Promise.all([
+        when(v.paymentTx),
+        when(v.refundRequestTx),
+        ...v.actionTxs.map(when),
+      ])
+      const actNames = v.status === 'REFUNDED' ? ['Ignore: refund sent'] : ['Reply: refund cancelled', 'Fee released to the owner']
+      if (gone) return
+      setBeats([
+        { label: `Paid ${fmt(r, v.amount)}`, at: paid, tx: v.paymentTx ?? undefined, clock: 'block' },
+        { label: `Refund filed #${v.refundTxId}`, at: filed, tx: v.refundRequestTx ?? undefined, clock: 'block' },
+        { label: `${r.name} notified on Telegram`, at: v.notifiedAt ?? undefined, clock: 'doorman' },
+        ...v.actionTxs.map((tx, i): Beat => ({ label: actNames[i] ?? `Owner tx ${i + 1}`, at: acts[i], tx, clock: 'block' })),
+      ])
+    })().catch(() => gone || setFailed(true))
+    return () => {
+      gone = true
+    }
+  }, [r, id])
+
+  useEffect(() => {
+    if (!beats || shown >= beats.length) return
+    const t = setTimeout(() => setShown((n) => n + 1), 600)
+    return () => clearTimeout(t)
+  }, [shown, beats])
+
+  if (!id) return null
+  const t0 = beats?.[0]?.at ?? k?.createdAt
+  const status = k?.status === 'REPLIED' ? 'replied' : 'refunded'
+  return (
+    <section id="replay" aria-labelledby="replay-title" className="scroll-mt-4 border-t border-ink/15">
+      <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
+        <h2 id="replay-title" className="font-display text-[clamp(2rem,4vw,2.75rem)]">
+          One real knock, start to finish
+        </h2>
+        <p className="mt-5 max-w-[62ch] text-lg text-ink/85">
+          {k && r
+            ? `A knock from ${k.senderEns ?? short(k.sender)} to ${r.name}, who ${status === 'replied' ? 'replied' : 'tapped Ignore'}. Rebuilt from the doorman's record and the block time of each transaction. Play shows the steps in order, faster than they happened; the times are the real ones.`
+            : 'Rebuilt from the doorman’s record and the block time of each transaction.'}
+        </p>
+        {failed && !beats && (
+          <p role="status" className="mt-6 rounded-lg border border-ink/15 p-4 text-[0.9375rem]">
+            Could not load this knock right now. The doorman runs on free hosting that sleeps when idle; reload in a
+            minute.
+          </p>
+        )}
+        {!failed && !beats && (
+          <div className="mt-8 grid gap-3" aria-busy="true" aria-label="Loading the knock">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-12 rounded bg-ink/6 motion-safe:animate-pulse" />
+            ))}
+          </div>
+        )}
+        {k && r && beats && (
+          <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+            <figure className="panel p-5">
+              <figcaption className="text-[0.875rem] text-muted">
+                From {k.senderEns ? <strong className="font-semibold text-moss">{k.senderEns} (verified)</strong> : short(k.sender)}
+              </figcaption>
+              <p className="mt-2 text-lg break-words whitespace-pre-wrap">{k.message}</p>
+            </figure>
+
+            <div>
+              {motion && (
+                <button
+                  type="button"
+                  className="btn btn-ghost mb-4 px-4 py-2"
+                  onClick={() => setShown(0)}
+                  disabled={shown < beats.length}
+                >
+                  {shown < beats.length ? 'Playing…' : 'Play'}
+                </button>
+              )}
+              <ol className="border-l-2 border-ink/15" aria-live="polite">
+                {beats.map((b, i) => (
+                  <li
+                    key={i}
+                    className={`relative pb-5 pl-5 transition-[opacity,translate] duration-500 last:pb-0 ${i < shown ? 'opacity-100' : 'translate-y-1 opacity-0'}`}
+                    aria-hidden={i >= shown}
+                  >
+                    <span aria-hidden="true" className="absolute top-1.5 -left-[0.4375rem] size-3 rounded-full border-2 border-paper bg-moss" />
+                    <p className="font-semibold">{b.label}</p>
+                    <p className="text-[0.875rem] text-muted tabular-nums">
+                      {b.at === undefined || t0 === undefined
+                        ? 'time unavailable'
+                        : i === 0
+                          ? `0 s · ${new Date(b.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
+                          : `+${dur(Math.max(0, (b.at - t0) / 1000))}${b.clock === 'doorman' ? " (doorman's clock)" : ''}`}
+                      {b.tx && (
+                        <>
+                          {' · '}
+                          <a className="underline" href={explorerTx(r, b.tx)} target="_blank" rel="noreferrer">
+                            Transaction
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+
+            {k.status === 'REPLIED' && k.reply ? (
+              <figure className={`rounded-lg border-l-4 border-door bg-white/70 p-5 transition-opacity duration-500 ${shown >= beats.length ? 'opacity-100' : 'opacity-0'}`}>
+                <figcaption className="text-[0.875rem] font-semibold text-door">{r.name} replied</figcaption>
+                <blockquote className="mt-2 text-lg break-words whitespace-pre-wrap">{k.reply}</blockquote>
+              </figure>
+            ) : (
+              <p className={`text-[0.9375rem] text-ink/85 transition-opacity duration-500 ${shown >= beats.length ? 'opacity-100' : 'opacity-0'}`}>
+                {r.name} tapped Ignore: the {fmt(r, k.amount)} went back to {short(k.sender)}.
+              </p>
+            )}
+          </div>
+        )}
+        {k && r && (
+          <p className="mt-8 flex flex-wrap gap-3">
+            <a className="btn btn-door px-4 py-2" href={`/k/${id}`}>
+              Open its status page
+            </a>
+            {k.paymentTx && (
+              <a className="btn btn-ghost px-4 py-2" href={explorerTx(r, k.paymentTx)} target="_blank" rel="noreferrer">
+                Payment on {r.chain.blockExplorers?.default.name ?? 'the explorer'}
+              </a>
+            )}
+          </p>
+        )}
       </div>
     </section>
   )
