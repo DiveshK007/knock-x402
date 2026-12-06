@@ -5,6 +5,7 @@ import {
   createPublicClient,
   decodeFunctionResult,
   encodeFunctionData,
+  fallback,
   getAddress,
   hexToBytes,
   http,
@@ -28,8 +29,16 @@ export const KEYS = {
 
 export type KnockConfig = { endpoint: string; price: bigint; chainId: number; token: Address; vault: Address }
 
-// ENS lives on Sepolia for this project.
-export const ensClient = (rpcUrl?: string) => createPublicClient({ chain: sepolia, transport: http(rpcUrl) })
+// ENS lives on Sepolia for this project. Public RPCs rate-limit (a browser then sees a CORS error), so the
+// configured RPC (else PublicNode) is tried first, then PublicNode, then viem's default.
+const SEPOLIA_SPARE = 'https://ethereum-sepolia-rpc.publicnode.com'
+export const ensClient = (rpcUrl?: string) =>
+  createPublicClient({
+    chain: sepolia,
+    transport: fallback(
+      [...new Set([rpcUrl ?? SEPOLIA_SPARE, SEPOLIA_SPARE, undefined])].map((u) => http(u, { retryCount: 1 })),
+    ),
+  })
 
 const dataAbi = parseAbi(['function data(bytes32 node, string key) view returns (bytes)'])
 const urAbi = parseAbi([
