@@ -109,8 +109,11 @@ const NAV = [
 // comes back as a compact bar, so the sections and the knock button stay one tap away on a long page.
 export function SiteHeader() {
   const [mode, setMode] = useState<'top' | 'hidden' | 'bar'>('top')
+  const [name, setName] = useState('')
   const menu = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
+    // Whose door this is, as the home page reads it (?name= overrides the configured name).
+    setName(new URLSearchParams(location.search).get('name') || process.env.NEXT_PUBLIC_KNOCK_NAME || '')
     const on = () => {
       const y = window.scrollY
       setMode(y < 24 ? 'top' : y < window.innerHeight * 0.9 ? 'hidden' : 'bar')
@@ -130,6 +133,7 @@ export function SiteHeader() {
           <DoorGlyph className={bar ? 'h-5 w-auto' : 'h-6 w-auto'} />
           Knock
         </a>
+        {bar && name && <span className="plate mr-auto hidden lg:inline-block">{name}</span>}
         <div className="flex items-center gap-5">
           {NAV.map(([label, href]) => (
             <a key={href} href={href} className="hidden no-underline hover:underline md:inline">

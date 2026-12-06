@@ -120,8 +120,9 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
         <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-8">
             {error ? (
-              <p role="alert" className="sheet py-5 text-door-deep">
-                Can&rsquo;t read {name || 'this name'}&rsquo;s records right now: {error}
+              <p role="alert" className="sheet py-5 break-words text-door-deep">
+                Can&rsquo;t read {name || 'this name'}&rsquo;s records right now. {error.split('\n')[0]} Reload the page
+                to try again.
               </p>
             ) : (
               <>
@@ -171,7 +172,7 @@ export function Live({ name, r, error, ms, profile, feed, balance, feedError }: 
                     .
                   </>
                 ) : error ? (
-                  `${name || 'This name'} names no vault this page can read.`
+                  'The vault address comes from ENS, and that lookup failed.'
                 ) : (
                   'Waiting for the vault address from ENS.'
                 )}

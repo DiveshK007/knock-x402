@@ -86,7 +86,8 @@ export function Feed({ name, r, feed, feedError, error }: HomeData) {
 
       {error && !feed && (
         <p role="status" className="sheet mt-6 py-5 text-ink-soft">
-          No knocks to show: {name || 'this name'} does not point to a doorman this page can reach.
+          No knocks to show. The doorman&rsquo;s address comes from {name || 'the name'}&rsquo;s ENS records, and that
+          lookup failed.
         </p>
       )}
       {feedError && !feed && !error && (
