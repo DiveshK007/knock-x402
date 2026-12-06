@@ -195,31 +195,31 @@
 }
 /* Awaiting reply: a half-filled brass circle. */
 @utility mark-pending {
-  &::before {
+  &.mark::before {
     background: linear-gradient(90deg, var(--color-brass-ink) 50%, transparent 50%);
     box-shadow: inset 0 0 0 1.5px var(--color-brass-ink);
   }
-  .bg-hall &::before {
+  .bg-hall &.mark::before {
     background: linear-gradient(90deg, var(--color-brass) 50%, transparent 50%);
     box-shadow: inset 0 0 0 1.5px var(--color-brass);
   }
 }
 /* Reply in progress: a door-red ring. */
 @utility mark-replying {
-  &::before {
+  &.mark::before {
     box-shadow: inset 0 0 0 1.5px var(--color-door);
   }
 }
 /* Replied: a filled door-red circle. */
 @utility mark-replied {
-  &::before {
+  &.mark::before {
     background: var(--color-door);
     box-shadow: none;
   }
 }
 /* Refunded: a moss check. */
 @utility mark-refunded {
-  &::before {
+  &.mark::before {
     width: 5px;
     height: 9px;
     margin: 0 2px 2px 1px;
@@ -230,7 +230,7 @@
     border-width: 0 2px 2px 0;
     rotate: 45deg;
   }
-  .bg-hall &::before {
+  .bg-hall &.mark::before {
     border-color: #9cbf8f;
   }
 }

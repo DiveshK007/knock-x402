@@ -48,7 +48,7 @@ export function StatusBadge({ status }: { status: string }) {
 export function Countdown({ until }: { until: number }) {
   const now = useNow()
   const s = until - now / 1000
-  return s > 0 ? <span className="font-data">time lock: {left(s)} left</span> : <span>time lock over</span>
+  return s > 0 ? <span className="tabular-nums">time lock: {left(s)} left</span> : <span>time lock over</span>
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
