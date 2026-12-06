@@ -7,7 +7,7 @@
 2. ✅ **Done Dec 6: live at https://knock-doorman.onrender.com, ENS re-pointed, keep-alive on.** **Hosting (5 min, Render free):** Railway's trial ended and Hugging Face Docker Spaces need PRO (BLOCKERS.md). Sign up at render.com with GitHub; Account Settings → API Keys → create one and add `RENDER_API_KEY=` to `.env`; **+ New → Web Service → Public Git Repository** `https://github.com/DiveshK007/knock-x402`, name `knock-doorman`, Docker, branch `main`, instance **Free**, no env vars (the first deploy fails: expected). Then Claude runs `pnpm doorman:export && pnpm deploy:render && pnpm set-records` and sets the keep-alive (`gh variable set DOORMAN_URL`).
 3. **Optional, Uniswap prize (5 min):** step 9 below.
 4. **Optional:** Claude Desktop via MCP (step 8). `/revoke` the Telegram token in @BotFather and paste the new one into `.env` (the old one appeared in a session log).
-5. **Video (15 min):** follow [docs/DEMO.md](docs/DEMO.md).
+5. **Video (10 min):** the captioned 2:34 cut is done (`.video/knock-demo.mp4`, recorded by Claude). Record your voice reading the narration in [docs/DEMO.md](docs/DEMO.md) while it plays (QuickTime → New Audio Recording) and hand Claude the file to mix in; then upload the video (YouTube unlisted or Loom) for the submission.
 6. **Submit (step 10).**
 
 The detailed steps below are kept for reference.
@@ -78,6 +78,6 @@ Create a key at https://developers.uniswap.org/dashboard → `UNISWAP_API_KEY` i
 
 ## 10. Submit (YOU)
 
-1. Record the demo (script in prompts/knock-spec.md: 2–4 min, real voice, 720p+).
+1. The demo video: `.video/knock-demo.mp4` with your voiceover (see step 5 above), uploaded; its link goes in the submission.
 2. Submit the feedback forms with the notes in FEEDBACK.md: Bloxchain https://forms.gle/DKkTisEkeEeh7nay7 and (if Uniswap is a go) https://developers.uniswap.org/hackathon-feedback.
 3. ETHGlobal: repo https://github.com/DiveshK007/knock-x402, live link, video, prizes ENS + ParticleCS (+ Uniswap), Finalist option on. Deadline 19:30 IST.
