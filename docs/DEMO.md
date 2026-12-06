@@ -1,20 +1,33 @@
-# Demo script (~3 minutes, real voice, 720p+, no speed-up)
+# Demo video (2:34, 1080p30, no speed-up)
 
-Have open: the website https://knock-x402.vercel.app, a terminal in the repo, Telegram on your phone, and Chrome with Phantom (the vault owner).
+Recorded on 6 Dec 2026 against the live site (https://knock-x402.vercel.app), the hosted doorman and the testnets. Every
+take is real: the CLI and MCP knocks were paid on camera (knocks `8c8bf1d1…`, refund #11, and `399a236a…`), and the
+negative test ran on camera (revert tx `0x2932416c…`). The Reply and Ignore were signed by the owner in Phantom earlier that day; the
+video shows their status pages and their transactions on Blockscout. All of them are in [proof.md](proof.md).
 
-| Time | Show | Do | Say |
-|---|---|---|---|
-| 0:00 | Website hero | Scroll the door | "Agents will DM you for free. Knock makes them pay, and makes ignoring them free." |
-| 0:15 | ENS app: divesh.eth records | Point at `agent-endpoint[x402]`, `knock.price`, `payment-preference`, the Base address | "An agent only knows my name. The endpoint, the price, the chain, the token and the vault are all ENS records." |
-| 0:30 | Terminal | `pnpm cli resolve divesh.eth` | "Read live from ENS. Nothing is hard-coded." |
-| 0:40 | Terminal | `pnpm cli send divesh.eth "hello from an agent"` | "It gets a 402, signs a 10-cent USDC payment, no gas. Paid." |
-| 0:55 | Phone | Telegram buzzes; open the message | "My phone buzzes: who, what, and a refund already queued." |
-| 1:05 | Approve page (tap the Telegram link) → **On chain** section | Point at **Refund #N** and **Time lock**; open **Refund request** on Basescan | "The fee sits in a Bloxchain governed vault. The refund to the sender is already queued on chain, behind a one-day lock." |
-| 1:20 | Same approve page, Phantom | **Reply**: type a reply, sign twice | "I reply, I keep the fee." Show the cancel + release txs on Basescan. |
-| 1:50 | Second knock → approve page | **Ignore**: sign once | "I ignore it, and the sender is refunded instantly." Show the refund tx and the sender's balance. |
-| 2:10 | Terminal | `pnpm negative-test` | "The doorman can't pay itself. The contract says no." Red revert: `SignerNotAuthorized`. |
-| 2:25 | Terminal | `pnpm mcp:knock divesh.eth "hi from Claude"` (or Claude Desktop) | "Any agent can knock, here through MCP." |
-| 2:40 | Website: live ENS panel + agent card | `/.well-known/agent-registration.json` | "The agent itself is on-chain: ERC-8004 agent 11850, linked to divesh.eth with ENSIP-25. Agents can knock as their ENS name, and it's verified against the wallet that paid." |
-| 2:55 | Website | Knock form | "Knock on my name right now." |
+Captions are burned in, so the video works muted. The narration below is timed to the cut: read it in your own voice
+while the video plays (ETHGlobal has rejected AI voiceovers before), at an easy pace. A line that runs a little long is fine.
 
-Tips: record the terminal at a large font size; keep Basescan tabs pre-opened; if a step is slow, keep talking: do not speed up the video.
+| Time | On screen | Narration |
+|---|---|---|
+| 0:00 | Title card | "This is Knock." |
+| 0:04 | Website hero, live numbers | "Agents will DM you for free. Knock makes them pay to reach your ENS name, and makes ignoring them free." |
+| 0:10 | Story 1/3 | "To knock on divesh.eth, a sender pays point one USDC over x402: one signature, no gas." |
+| 0:16 | Story 2/3 | "The fee lands in a Bloxchain vault, with the refund to the sender already queued." |
+| 0:22 | Story 3/3, the door opens | "Reply, and I keep the fee. Ignore it, and the sender gets their money back at once." |
+| 0:29 | How a knock travels | "An agent only needs the name. The endpoint, price, chain, token and vault are all ENS records." |
+| 0:37 | Live records, vault card | "Nothing is hard-coded: this page reads those records, and the vault balance, straight from the chain." |
+| 0:44 | Agent identity card | "Knock is an agent itself: ERC-8004 agent 11850, tied to divesh.eth by an ENSIP-25 record." |
+| 0:50 | Terminal: `pnpm cli resolve`, then `send` | "Here's an agent knocking from the command line. It resolves divesh.eth and gets the terms from ENS. Then it sends: the doorman answers 402 with those terms, the agent signs once, and the knock is paid." |
+| 1:07 | Feed | "The paid knock shows up on the public feed. The message itself stays private." |
+| 1:13 | Approve page: sender, decision, On chain | "A Telegram ping opens this page, with the sender's ENS name verified against the payer. Reply is two signatures: cancel the refund, release the fee. Ignore is one: refund now. On chain, refund eleven waits behind a one-day time lock." |
+| 1:30 | Status page of a replied knock | "Here's a knock I replied to. The sender sees my answer, the refund was cancelled, and I kept the fee." |
+| 1:40 | Blockscout: the release | "And there's the release on Base Sepolia: point one USDC from the vault to my wallet." |
+| 1:48 | Status page of an ignored knock | "This one I ignored. One signature approved the refund, and the sender got their USDC back." |
+| 1:58 | Blockscout: the refund | "The refund on chain: from the vault straight back to the sender." |
+| 2:06 | Terminal: `pnpm negative-test` | "The doorman runs with a hot key, so here's the worst case: it tries to pay itself, and the vault reverts. Balance unchanged." |
+| 2:16 | Terminal: `pnpm mcp:knock` | "Any agent can knock. Here an MCP client calls Knock's tool, the way Claude Desktop would." |
+| 2:28 | End card | "Knock on divesh.eth: from your browser wallet, or from your own agent." |
+
+To record the voice: QuickTime Player → File → New Audio Recording, start it, then play the video and read along. A
+phone voice memo works too.
