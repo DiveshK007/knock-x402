@@ -363,28 +363,33 @@ html.lenis body {
   }
 }
 
-/* The path of one knock: the line fills and the coin travels as the path crosses the middle of the screen.
-   Without scroll timelines, or with reduced motion, the line is shown filled and the coin rests at the vault. */
+/* The path of one knock: each stretch of line fills, and the coin rides it, as it crosses a playhead just below the
+   middle of the screen; each step lights up as the line reaches it. Without scroll timelines, or with reduced motion,
+   the line is shown filled, every step lit, and no coin. */
 .path-fill {
   transform-origin: top;
 }
 .path-coin {
-  top: calc(100% - 1.375rem);
+  display: none;
 }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .path {
-      view-timeline-name: --path;
+    .path-seg {
+      view-timeline-name: --seg;
+    }
+    .path-fill,
+    .path-coin {
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: --seg;
+      animation-range: cover 45vh cover calc(100% - 55vh);
     }
     .path-fill {
-      animation: path-fill linear both;
-      animation-timeline: --path;
-      animation-range: cover 45vh cover calc(100% - 55vh);
+      animation-name: path-fill;
     }
     .path-coin {
-      animation: path-coin linear both;
-      animation-timeline: --path;
-      animation-range: cover 45vh cover calc(100% - 55vh);
+      display: block;
+      animation-name: path-coin;
     }
     .path-node {
       animation: path-node linear both;
@@ -399,8 +404,17 @@ html.lenis body {
   }
 }
 @keyframes path-coin {
-  from {
-    top: 0;
+  0% {
+    top: -11px;
+    opacity: 0;
+  }
+  8%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 11px);
+    opacity: 0;
   }
 }
 @keyframes path-node {
