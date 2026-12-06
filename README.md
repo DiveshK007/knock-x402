@@ -9,6 +9,7 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 - **ENS name (Sepolia):** [divesh.eth](https://sepolia.app.ens.domains/divesh.eth): every value an agent needs is a record on it
 - **On-chain agent:** ERC-8004 agent **#11850** on Sepolia ([register tx](https://sepolia.etherscan.io/tx/0x108c4f0f36cdd68e2f75f73261aaf7f2b74c0296db5c71100b78ecc14085d2bb)), linked to divesh.eth by an ENSIP-25 record ([tx](https://sepolia.etherscan.io/tx/0x64650d4bdb4cf8ab694f85b2b06b8b6cfdd7c65ee4afa24d2a2fa2efff18faee)); agent card at [/.well-known/agent-registration.json](https://knock-x402.vercel.app/.well-known/agent-registration.json)
 - **Governed vault (Base Sepolia):** [0xAdbC…4a94](https://sepolia.basescan.org/address/0xAdbC3a4A3CD29F987e966394048f50b3D1754a94), a Bloxchain BasicAccount from the official factory
+- **Doorman (x402 endpoint):** https://knock-doorman.onrender.com, the container in [Dockerfile](Dockerfile) on Render's free tier; agents find it through divesh.eth's `agent-endpoint[x402]` record, not this link
 - **Proof of every live transaction** (generated from chain + doorman data): [docs/proof.md](docs/proof.md)
 - Build spec: [prompts/knock-spec.md](prompts/knock-spec.md) · [AI_USAGE.md](AI_USAGE.md) · [FEEDBACK.md](FEEDBACK.md) · [SECURITY.md](SECURITY.md)
 
@@ -157,6 +158,7 @@ Details in [SECURITY.md](SECURITY.md).
 
 - Testnets only (Sepolia for ENS, Base Sepolia for payments and the vault); payers in the demo are classmates.
 - The doorman is a single trusted service with a hot key and a SQLite file; if it is down, knocks cannot be paid or decided (funds stay safe in the vault).
+- Hosting is Render's free tier: no persistent disk, so the doorman restarts from a seed of the knock history (`KNOCK_SEED_B64`) and knocks made after the last seed are forgotten on a restart (their payments and refunds stay on chain). A GitHub Actions ping keeps it from sleeping; the first request after a sleep takes about a minute.
 - The approve page uses the wallet the browser injects (Phantom preferred). The Telegram notice has an "Open in Phantom" button that opens it inside Phantom on the phone; WalletConnect is not wired, and MetaMask mobile's in-app browser rejected our transactions in testing.
 - Reply's release is built against the current `txCounter`; a refund request landing between preparing and submitting invalidates it. The owner taps Reply again: the page reads the refund's on-chain state and offers only what is left (release only, if the cancel already landed).
 - Silent knocks are not auto-refunded: after the 1-day lock, the owner still approves (or ignores) them.

@@ -9,4 +9,4 @@ Steps that failed twice, what was tried, the exact error, and the fallback used.
 1. **Railway:** the account's free trial had ended; deploying needs a paid plan.
 2. **Hugging Face Docker Space** (`scripts/deploy-space.py`): `402 Payment Required` from `/api/repos/create`: *"Static Spaces are free for everyone, but hosting Gradio and Docker Spaces on free cpu-basic requires a PRO subscription."*
 
-Fallback in use: the doorman runs on the laptop behind a Cloudflare quick tunnel (the ENS endpoint). The container (`Dockerfile`) is host-neutral and verified locally; the owner picks the host.
+Fallback used: Render's free tier (`pnpm deploy:render`), the same container. Free instances sleep after 15 minutes idle and have no persistent disk: a GitHub Actions ping every 5 minutes keeps it awake, and the doorman reseeds its history from `KNOCK_SEED_B64` on a restart.
