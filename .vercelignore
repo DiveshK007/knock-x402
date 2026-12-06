@@ -1,0 +1,13 @@
+# `vercel deploy` uploads this folder as the build source and does not read .gitignore.
+# Keep secrets, local data and video work out of it; the web build needs none of them.
+.env
+.env.*
+!.env.example
+*.sqlite*
+apps/doorman/seed.json
+.video/
+brag-output/
+docs/media/
+.claude/
+**/node_modules/
+**/.next/
