@@ -65,8 +65,9 @@ export default function Door3D(props: Props) {
 const smooth = (a: number, b: number, x: number) => THREE.MathUtils.smoothstep(x, a, b)
 const RAP = 0.3 // seconds per rap; three raps per knock
 const RAIL_FRONT = 15 // area railings along the pavement
-const RAIL_SIDE = 7 // and their return beside the steps
+const RAIL_SIDE = 8 // and their return beside the steps, back to the wall
 const RAILS = RAIL_FRONT + RAIL_SIDE
+const SIDE_GAP = (1.06 - 0.12) / RAIL_SIDE // the return meets the front run's corner bar
 const LEAF_Z = -0.26 // the leaf's hinge line, set back in the reveal
 const FLOOR = -0.36 // the pavement, three steps below the threshold
 
@@ -92,21 +93,35 @@ const pt = new THREE.Vector3()
 const EYE = FLOOR + 1.5 // a person standing on the pavement
 
 // The rectangle the door may use, in fractions of the viewport (y down), matching story.css: right of the copy column
-// on wide screens, between the header and the caption plate elsewhere.
-function target(w: number, h: number) {
+// on wide screens, between the header and the caption plate elsewhere. `grow` (the door opening) widens it toward the
+// header and the screen edges, so the camera leans in without ever cropping the steps or the cornice.
+function target(w: number, h: number, grow: number) {
   if (isWide(w, h)) {
     const copy = Math.max(0, (w - 1152) / 2) + 32 + Math.min(528, 0.48 * w) // .story-copy's right edge
     const short = h < 560
-    return { x0: copy / w + 0.04, x1: 0.95, y0: Math.max(short ? 0.2 : 0.13, 72 / h), y1: short ? 0.93 : 0.89 }
+    const y0 = Math.max(short ? 0.2 : 0.13, 72 / h)
+    const y1 = short ? 0.93 : 0.89
+    return {
+      x0: copy / w + 0.04,
+      x1: lerp(0.95, 0.98, grow),
+      y0: lerp(y0, Math.max(66 / h, y0 - 0.07), grow),
+      y1: lerp(y1, Math.min(0.97, y1 + 0.06), grow),
+    }
   }
-  return { x0: 0.07, x1: 0.93, y0: Math.max(0.12, 70 / h), y1: 0.52 }
+  const y0 = Math.max(0.12, 70 / h)
+  return {
+    x0: lerp(0.07, 0.04, grow),
+    x1: lerp(0.93, 0.96, grow),
+    y0: lerp(y0, Math.max(0.09, 64 / h), grow),
+    y1: lerp(0.52, 0.54, grow),
+  }
 }
 
 // A level camera standing off to the left (yaw), at the distance where the hull fills the target rectangle; a lens
 // shift (view offset) then moves the door into place, so verticals stay vertical. `f` walks the camera through the
 // doorway into the hall (0 outside, 1 inside).
-function frame(cam: THREE.PerspectiveCamera, w: number, h: number, yaw: number, dolly: number, f: number) {
-  const r = target(w, h)
+function frame(cam: THREE.PerspectiveCamera, w: number, h: number, yaw: number, grow: number, f: number) {
+  const r = target(w, h, grow)
   cam.aspect = w / h
   cam.fov = 40
   cam.filmOffset = 0
@@ -136,7 +151,6 @@ function frame(cam: THREE.PerspectiveCamera, w: number, h: number, yaw: number, 
   let dy = 1 - (r.y0 + r.y1) - (y0 + y1) / 2
   const fx = easeOut(Math.min(1, f * 1.6)) // x, y and the turn line up with the doorway in the first 60%: lean in
   const fz = f * f * (3 - 2 * f) // z travels the whole way: step through
-  d *= 1 - dolly
   const a = yaw * (1 - fx)
   cam.position.set(lerp(-Math.sin(yaw) * d, 0, fx), lerp(EYE, 1.12, fx), lerp(0.3 + Math.cos(yaw) * d, -2.7, fz))
   cam.rotation.set(0, -a, 0)
@@ -204,13 +218,25 @@ const PANELS = [
   [0.49, 0.54],
 ].flatMap(([y, h]) => [0.29, 0.71].map((x) => [x, y, h]))
 const rect = (w: number, h: number) =>
-  new THREE.Shape().moveTo(-w / 2, -h / 2).lineTo(w / 2, -h / 2).lineTo(w / 2, h / 2).lineTo(-w / 2, h / 2).closePath()
+  new THREE.Shape()
+    .moveTo(-w / 2, -h / 2)
+    .lineTo(w / 2, -h / 2)
+    .lineTo(w / 2, h / 2)
+    .lineTo(-w / 2, h / 2)
+    .closePath()
 function leafLacquer() {
   const g: THREE.BufferGeometry[] = [rbox(0.99, 2.2, 0.06, 0.495, 1.1, 0, 0.006)]
   for (const [x, y, h] of PANELS) {
     const frame = rect(0.33, h - 0.01)
     frame.holes.push(rect(0.31, h - 0.03))
-    const opts = { depth: 0.006, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 1, curveSegments: 1 }
+    const opts = {
+      depth: 0.006,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 1,
+      curveSegments: 1,
+    }
     g.push(at(new THREE.ExtrudeGeometry(frame, opts), x, y, 0.034))
     const field = new THREE.ExtrudeGeometry(rect(0.26, h - 0.08), { ...opts, bevelThickness: 0.012, bevelSize: 0.02 })
     g.push(at(field, x, y, 0.042))
@@ -345,7 +371,7 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
   useEffect(() => {
     const m = new THREE.Matrix4()
     for (let i = 0; i < RAILS; i++) {
-      const [x, z] = i < RAIL_FRONT ? [1.3 + i * 0.12, 1.06] : [1.3, 0.12 + (i - RAIL_FRONT) * 0.12]
+      const [x, z] = i < RAIL_FRONT ? [1.3 + i * 0.12, 1.06] : [1.3, 0.12 + (i - RAIL_FRONT) * SIDE_GAP]
       rails.current!.setMatrixAt(i, m.makeTranslation(x, FLOOR + 0.5, z))
       tips.current!.setMatrixAt(i, m.makeTranslation(x, FLOOR + 1.03, z))
     }
@@ -419,7 +445,7 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
     const e = enter.current ?? 0
     const t = state.clock.elapsedTime
     dt = Math.min(dt, 1 / 30)
-    if (k.knockReq) (k.knockAt = t), (k.knockReq = false)
+    if (k.knockReq) ((k.knockAt = t), (k.knockReq = false))
     if (k.prevP < 0) k.prevP = p // opened mid-page: no knock for a step already passed
     // Stacked layouts: step 1 plays a little later, once the hero's caption plate has cleared the door.
     const s1 = isWide(size.width, size.height) ? 0 : 0.12
@@ -471,11 +497,11 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
     gl.toneMappingExposure = 1 + 1.6 * flood
     // Three-quarter view from the left; step 2 swings further round, the opening turns square-on for the walk-through.
     const yaw = deg(24 + 10 * k.turn - 14 * k.open + 4 * k.ppx)
-    frame(camera as THREE.PerspectiveCamera, size.width, size.height, yaw, k.open * 0.12, e)
+    frame(camera as THREE.PerspectiveCamera, size.width, size.height, yaw, k.open, e)
 
     // Shadows: redraw the map only when something that casts one has moved.
     const key = `${leaf.current!.rotation.y.toFixed(4)} ${leaf.current!.position.z.toFixed(4)} ${ring.current!.rotation.x.toFixed(3)}`
-    if (key !== k.shadowKey) (gl.shadowMap.needsUpdate = true), (k.shadowKey = key)
+    if (key !== k.shadowKey) ((gl.shadowMap.needsUpdate = true), (k.shadowKey = key))
 
     // Keep drawing only while something is still on its way.
     const busy =
@@ -540,10 +566,10 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
     },
     [geo, wall],
   )
-  // Static ironwork in one draw: the railings' top and bottom rails, the lantern's bracket, frame and cap.
+  // Static ironwork in one draw: the railings' top and bottom rails, the lantern's bracket, frame, posts and cap.
   const ironwork = useMemo(() => {
     const L = (RAIL_FRONT - 1) * 0.12
-    const S = (RAIL_SIDE - 1) * 0.12
+    const S = 1.06 - 0.12
     return merged([
       rbox(L + 0.05, 0.03, 0.03, 1.3 + L / 2, FLOOR + 0.9, 1.06, 0.006),
       rbox(L + 0.05, 0.03, 0.03, 1.3 + L / 2, FLOOR + 0.12, 1.06, 0.006),
@@ -552,6 +578,9 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
       rbox(0.035, 0.022, 0.2, 1.02, 2.3, 0.1, 0.004),
       rbox(0.13, 0.025, 0.13, 1.02, 2.12, 0.22, 0.004),
       rbox(0.13, 0.025, 0.13, 1.02, 2.33, 0.22, 0.004),
+      ...[-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz) => rbox(0.014, 0.2, 0.014, 1.02 + sx * 0.052, 2.225, 0.22 + sz * 0.052)),
+      ),
       at(new THREE.ConeGeometry(0.1, 0.08, 4, 1, false, Math.PI / 4), 1.02, 2.38, 0.22),
     ])
   }, [])
@@ -621,8 +650,14 @@ function Scene({ name, progress, enter, api, label, onReady }: Props) {
           {iron}
         </mesh>
         <mesh position={[1.02, 2.225, 0.22]}>
-          <boxGeometry args={[0.11, 0.185, 0.11]} />
-          <meshStandardMaterial ref={lamp} color="#4a3a28" emissive="#ffc27a" emissiveIntensity={0.05} roughness={0.3} />
+          <boxGeometry args={[0.1, 0.185, 0.1]} />
+          <meshStandardMaterial
+            ref={lamp}
+            color="#8f8064"
+            emissive="#ffc27a"
+            emissiveIntensity={0.05}
+            roughness={0.12}
+          />
         </mesh>
 
         <mesh geometry={geo.doorcase} castShadow receiveShadow>
