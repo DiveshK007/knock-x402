@@ -1,14 +1,15 @@
 /* Story layout. Wide screens: copy on the left, the door on the right. Elsewhere: the door on top, clear of the header,
-   and an opaque caption plate under it. The "wide" test must match frame() in door-3d.tsx:
+   and an opaque caption plate under it. The "wide" test must match isWide() in door-3d.tsx:
    (w >= 1024 and w/h >= 1.15) or (w >= 640 and w/h >= 1.6); short wide screens (h < 560) get a smaller, lower door. */
 
+/* The poster's leaf sits where the 3D leaf lands (measured per layout), so the crossfade does not jump. */
 .story-door {
-  top: 33%;
-  left: 50%;
-  height: 40svh;
+  top: 32%;
+  left: 46%;
+  height: 33svh;
 }
 .story-floor {
-  top: 53%; /* the step's bottom edge: door centre + half its height */
+  top: 48.5%; /* the step's bottom edge: door centre + half its height */
 }
 .story-beat {
   display: flex;
@@ -53,11 +54,11 @@
 @media (min-width: 64rem) and (min-aspect-ratio: 23/20), (min-width: 40rem) and (min-aspect-ratio: 8/5) {
   .story-door {
     top: 50%;
-    left: 67%;
-    height: 70svh;
+    left: 71%;
+    height: 59svh;
   }
   .story-floor {
-    top: 85%;
+    top: 79.5%;
   }
   .story-beat,
   .story-beat[data-hero] {
@@ -65,25 +66,29 @@
     min-height: 100svh;
     padding: 6rem 0 4rem;
   }
+  /* The plate spans the full width here: only the copy column takes the pointer, so the knocker stays clickable. */
   .story-plate {
     border: 0;
     background: none;
     padding: 0;
     animation: none;
+    pointer-events: none;
   }
   .story-copy {
     max-width: min(33rem, 48vw);
+    pointer-events: auto;
   }
   .story-spacer {
     height: 120svh;
   }
   @media (max-height: 35rem) {
     .story-door {
-      top: 58%;
-      height: 62svh;
+      top: 56%;
+      left: 73%;
+      height: 57svh;
     }
     .story-floor {
-      top: 89%;
+      top: 84.5%;
     }
   }
 }
