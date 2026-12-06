@@ -9,7 +9,9 @@ import {
   formatUnits,
   getAddress,
   http,
+  parseAbi,
   type Account,
+  type Address,
   type Chain,
   type EIP1193Provider,
   type WalletClient,
@@ -68,6 +70,7 @@ export type FeedKnock = {
   actionTxs: string[]
   createdAt: number // ms
   senderEns: string | null // ENS name the doorman verified against the payer
+  notifiedAt?: number | null // ms: when the owner's Telegram ping went out
   message?: string
   reply?: string
 }
@@ -116,3 +119,39 @@ export const x402Signer = (w: Wallet): ClientEvmSigner => ({
   address: w.account.address,
   signTypedData: (m) => w.signTypedData({ account: w.account, ...m } as Parameters<Wallet['signTypedData']>[0]),
 })
+
+// --- Additive helpers for the knock, approve and status flows.
+
+export const FAUCET = 'https://faucet.circle.com'
+
+// A wallet's token balance on the resolved chain: a read, no signature.
+export const tokenBalance = (r: Resolved, owner: Address) =>
+  chainClient(r.chain).readContract({ address: r.token, abi: erc20Abi, functionName: 'balanceOf', args: [owner] })
+
+// The vault's owner, read on chain: the only wallet that can reply or refund.
+export const vaultOwner = (r: Resolved) =>
+  chainClient(r.chain).readContract({
+    address: r.vault,
+    abi: parseAbi(['function owner() view returns (address)']),
+    functionName: 'owner',
+  })
+
+// The browser wallet, if one is injected (same lookup as connectWallet).
+export const injectedWallet = () => {
+  const w = window as { ethereum?: EIP1193Provider; phantom?: { ethereum?: EIP1193Provider } }
+  return w.phantom?.ethereum ?? w.ethereum
+}
+
+// NEXT_PUBLIC_DEMO_KNOCKS="replied:<uuid>,refunded:<uuid>,pending:<uuid>": the builder's own real knocks.
+export type DemoKind = 'replied' | 'refunded' | 'pending'
+export function demoKnocks(): Partial<Record<DemoKind, string>> {
+  const out: Partial<Record<DemoKind, string>> = {}
+  for (const part of (process.env.NEXT_PUBLIC_DEMO_KNOCKS ?? '').split(',')) {
+    const [kind, id] = part.trim().split(':')
+    if (id && (kind === 'replied' || kind === 'refunded' || kind === 'pending')) out[kind] = id
+  }
+  return out
+}
+
+// The doorman API base for any x402 endpoint (same rule as load()).
+export const apiOf = (endpoint: string) => endpoint.replace(/\/knock\/?$/, '')
