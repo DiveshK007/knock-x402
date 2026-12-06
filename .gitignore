@@ -13,3 +13,4 @@ apps/doorman/seed.json
 __pycache__/
 .video/
 .claude/
+brag-output/

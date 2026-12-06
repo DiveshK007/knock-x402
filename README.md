@@ -13,6 +13,10 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 - **Proof of every live transaction** (generated from chain + doorman data): [docs/proof.md](docs/proof.md)
 - Build spec: [prompts/knock-spec.md](prompts/knock-spec.md) · [AI_USAGE.md](AI_USAGE.md) · [FEEDBACK.md](FEEDBACK.md) · [SECURITY.md](SECURITY.md)
 
+**Knock in 86 seconds** (the short film; the step-by-step demo is described in [docs/DEMO.md](docs/DEMO.md)):
+
+[![Knock in 86 seconds: click to play](docs/media/knock-film.jpg)](docs/media/knock-film.mp4)
+
 ![Knock: the door knocks and opens as you scroll](docs/img/hero.png)
 
 | Live ENS records and vault, read by the browser | The scroll story on a phone |
