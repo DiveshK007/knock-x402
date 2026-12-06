@@ -28,6 +28,8 @@ You reply from your phone and keep the fee, or ignore it and the sender is refun
 | The doorman tried to pay itself the vault's USDC: mined and reverted, balance unchanged | [revert `SignerNotAuthorized`](https://sepolia.basescan.org/tx/0x4a16684f90c45012927235970ca579342c92c12b9acfcb0b563c9560abe7d4db) |
 | An AI agent knocked through the MCP server (stdio, as Claude Desktop runs it) | [payment](https://sepolia.basescan.org/tx/0x7c97df740101ddf63b9d6b96cc0100f135777678048689ddad19bca2e50ec6e6) |
 | An agent knocked **as `diveshagent.eth`**: the doorman verified the name resolves to the paying wallet and showed it as verified | [payment](https://sepolia.basescan.org/tx/0x8c7b89c672df3cdbd932149a3cc20e88865aa37e39381dbab9bec7346316dcb3) |
+| **Reply:** the owner signed twice in Phantom; the doorman cancelled refund #7 and released the 0.10 USDC fee to the owner | [cancel](https://sepolia.basescan.org/tx/0x4489739ca6690e13b7a77371ab7f3ec699383150685ecd1620e3b88b7faa83e1), [release](https://sepolia.basescan.org/tx/0xcb06802419d8423448cc41e71883d26a89d8b52f9418ac217a24db5e043ddf92) |
+| **Ignore:** the owner signed once; refund #3 was approved before its time lock and the sender got 0.10 USDC back | [refund](https://sepolia.basescan.org/tx/0x30b553592466d9391266d883aa7039b2012942dda886a5d7d3e63657499339ef) |
 
 ## Try it in a minute
 
