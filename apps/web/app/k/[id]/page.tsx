@@ -4,10 +4,9 @@
 import { fromJson } from '@knock/sdk/json'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { defaultName, explorerAddress, explorerTx, fmt, load, short, type Knock, type Resolved } from '../../lib'
-import { Countdown, Narrow, StatusBadge, Tx, ago, useNow } from '../../ui'
-
-type Step = { title: string; state: 'done' | 'now' | 'todo' | 'end'; body: React.ReactNode }
+import { defaultName, fmt, load, short, type Knock, type Resolved } from '../../lib'
+import { Countdown, Narrow, StatusBadge, ago, useNow } from '../../ui'
+import { Bone, CopyLink, Timeline } from './parts'
 
 export default function KnockStatus() {
   const { id } = useParams<{ id: string }>()
@@ -49,15 +48,17 @@ export default function KnockStatus() {
     }
   }, [id])
 
+  // Links home keep a non-default name (the home page reads ?name=).
+  const home = r && r.name !== defaultName ? `/?name=${encodeURIComponent(r.name)}` : '/'
   if (missing)
     return (
       <Narrow>
-        <h1 className="font-display text-4xl">No knock behind this link.</h1>
-        <p className="mt-4 text-lg text-ink/80">
+        <h1 className="font-display text-[clamp(2.2rem,8vw,3rem)]">No knock behind this link.</h1>
+        <p className="mt-5 text-lg text-ink/80">
           The doorman{r ? ` for ${r.name}` : ''} has no paid knock with this id. Check that the link is complete: it is
           the one shown after you paid.
         </p>
-        <a href="/#knock" className="btn btn-door mt-8">
+        <a href={`${home}#knock`} className="btn btn-door mt-8">
           Knock on {r?.name ?? 'a name'}
         </a>
       </Narrow>
@@ -67,8 +68,8 @@ export default function KnockStatus() {
       <Narrow>
         {error ? (
           <>
-            <h1 className="font-display text-4xl">Your knock is out of reach.</h1>
-            <p role="alert" className="mt-4 rounded-lg border border-door/40 bg-door/5 p-4 text-door-deep">
+            <h1 className="font-display text-[clamp(2.2rem,8vw,3rem)]">Your knock is out of reach.</h1>
+            <p role="alert" className="mt-5 rounded-lg border border-door/40 bg-door/5 p-4 break-words text-door-deep">
               {error}
             </p>
             <p className="mt-4 text-ink/80">
@@ -78,11 +79,20 @@ export default function KnockStatus() {
           </>
         ) : (
           <div aria-busy="true">
-            <p className="text-muted">Finding your knock through ENS and the doorman…</p>
-            <div className="mt-6 h-10 w-3/4 animate-pulse rounded bg-ink/8" />
-            <div className="mt-8 space-y-4">
+            <p className="text-[0.9375rem] text-muted">Finding your knock through ENS and the doorman…</p>
+            <Bone className="mt-3 h-12 w-52" />
+            <Bone className="mt-4 h-10 w-32 rounded-md" />
+            <Bone className="mt-6 h-32 rounded-[10px]" />
+            <Bone className="mt-4 h-24 rounded-[10px]" />
+            <div className="mt-10 space-y-7">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="h-16 animate-pulse rounded bg-ink/6" />
+                <div key={i} className="flex gap-4">
+                  <Bone className="size-8 shrink-0 rounded-full" />
+                  <div className="flex-1 space-y-2 pt-1">
+                    <Bone className="h-5 w-40" />
+                    <Bone className="h-4 w-full" />
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -92,144 +102,79 @@ export default function KnockStatus() {
 
   const amount = fmt(r, k.amount)
   const owner = r.name
-  const ownerTxs = k.actionTxs.map((h, i) => (
-    <Tx key={h} href={explorerTx(r, h)}>
-      Owner signature tx {i + 1}
-    </Tx>
-  ))
-  const final: Step =
-    k.status === 'REFUNDED'
-      ? {
-          title: 'Refunded',
-          state: 'end',
-          body: (
-            <>
-              <p>
-                {owner} passed. Your {amount} went back to{' '}
-                <Tx href={explorerAddress(r, k.sender)}>{short(k.sender)}</Tx>.
-              </p>
-              <p className="mt-1.5 flex flex-wrap gap-x-4">{ownerTxs}</p>
-            </>
-          ),
-        }
-      : k.status === 'REPLIED'
-        ? {
-            title: `${owner} replied`,
-            state: 'end',
-            body: (
-              <>
-                {k.reply && (
-                  <blockquote className="mt-1 rounded-lg border-l-4 border-door bg-white/60 p-4 text-lg whitespace-pre-wrap text-ink">
-                    {k.reply}
-                  </blockquote>
-                )}
-                <p className="mt-2">They kept the {amount} fee for answering.</p>
-                <p className="mt-1.5 flex flex-wrap gap-x-4">{ownerTxs}</p>
-              </>
-            ),
-          }
-        : k.status === 'REPLYING'
-          ? {
-              title: `${owner} is replying`,
-              state: 'now',
-              body: <p>The refund is cancelled on chain; the fee&rsquo;s release to them is going through.</p>,
-            }
-          : {
-              title: `Waiting for ${owner}`,
-              state: k.status === 'DELIVERED' ? 'now' : 'todo',
-              body: (
-                <p>
-                  They reply and keep the fee, or ignore it and your {amount} comes back at once. If they do neither,
-                  the refund can be approved after the time lock.
-                </p>
-              ),
-            }
-
-  const steps: Step[] = [
-    {
-      title: `Paid ${amount}`,
-      state: 'done',
-      body: (
-        <p>
-          One x402 signature, settled into vault <Tx href={explorerAddress(r, r.vault)}>{short(r.vault)}</Tx>{' '}
-          {ago(k.createdAt, now)}. {k.paymentTx && <Tx href={explorerTx(r, k.paymentTx)}>Payment tx</Tx>}
-        </p>
-      ),
-    },
-    {
-      title: 'Delivered, refund queued',
-      state: k.refundRequestTx ? 'done' : 'now',
-      body: k.refundRequestTx ? (
-        <p>
-          {owner} has your message. Refund #{k.refundTxId} to you sits in the vault behind a time lock
-          {k.status === 'DELIVERED' && k.releaseTime ? (
-            <>
-              {' '}
-              (<Countdown until={k.releaseTime} />)
-            </>
-          ) : null}
-          . <Tx href={explorerTx(r, k.refundRequestTx)}>Refund request tx</Tx>
-        </p>
-      ) : (
-        <p>The doorman is queueing your refund in the vault and notifying {owner}.</p>
-      ),
-    },
-    final,
-  ]
+  const replied = k.status === 'REPLIED' && !!k.reply
+  const next: React.ReactNode =
+    k.status === 'REPLIED' ? (
+      `Nothing. ${owner} answered and kept the ${amount} fee for it.`
+    ) : k.status === 'REFUNDED' ? (
+      `Nothing. ${owner} passed, and your ${amount} is back in your wallet ${short(k.sender)}.`
+    ) : k.status === 'REPLYING' ? (
+      `${owner} is replying: the refund is cancelled and their reply appears here in a moment.`
+    ) : k.status === 'DELIVERED' ? (
+      <>
+        {owner} has a Telegram ping. If they reply, the answer appears here and they keep the fee. If they ignore it,
+        your {amount} comes back at once. If they do neither, the refund can be approved after the time lock
+        {k.releaseTime ? (
+          <>
+            {' '}
+            (<Countdown until={k.releaseTime} />)
+          </>
+        ) : null}
+        .
+      </>
+    ) : (
+      `The doorman is queueing your refund in the vault and pinging ${owner}. This takes a few seconds.`
+    )
 
   return (
     <Narrow>
-      <p className="text-[0.9375rem] text-muted">Your knock on {owner}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      <p className="text-[0.9375rem] text-muted">
+        Your knock on {owner} · {ago(k.createdAt, now)}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="font-display text-[clamp(2.2rem,8vw,3.25rem)]">{amount}</h1>
         <StatusBadge status={k.status} />
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <CopyLink />
+        <p className="text-[0.875rem] text-muted">The link is your only way back.</p>
+      </div>
 
-      <figure className="panel mt-6 p-5">
+      {replied && (
+        <figure className="mt-6 rounded-lg border-l-4 border-door bg-white/70 p-5 shadow-[0_1px_0_rgb(0_0_0/0.06)] sm:p-6">
+          <figcaption className="text-[0.875rem] font-semibold text-door">{owner} replied</figcaption>
+          <blockquote className="mt-2 text-[1.375rem] leading-snug font-medium break-words whitespace-pre-wrap">
+            {k.reply}
+          </blockquote>
+        </figure>
+      )}
+      <figure className={replied ? 'mt-5 px-1' : 'panel mt-6 p-5 sm:p-6'}>
         <figcaption className="text-[0.875rem] text-muted">
           You wrote{k.fromName ? `, as ${k.fromName}` : ''}
+          {k.senderEns ? `, from ${k.senderEns} (verified)` : ''}
         </figcaption>
-        <p className="mt-2 text-lg whitespace-pre-wrap">{k.message}</p>
+        <p className={`mt-2 break-words whitespace-pre-wrap ${replied ? 'text-ink/80' : 'text-lg'}`}>{k.message}</p>
       </figure>
 
-      <ol className="mt-10" aria-label="Where your knock is">
-        {steps.map((s, i) => (
-          <li
-            key={s.title}
-            className="relative flex gap-4 pb-8 last:pb-0"
-            aria-current={s.state === 'now' ? 'step' : undefined}
-          >
-            {i < steps.length - 1 && (
-              <span
-                aria-hidden="true"
-                className={`absolute top-8 bottom-0 left-[0.9375rem] w-0.5 ${s.state === 'done' ? 'bg-moss' : 'bg-ink/15'}`}
-              />
-            )}
-            <span
-              className={`relative z-10 grid size-8 shrink-0 place-items-center rounded-full border-2 text-sm font-bold ${
-                s.state === 'done' || s.state === 'end'
-                  ? 'border-moss bg-moss text-paper'
-                  : s.state === 'now'
-                    ? 'border-door bg-paper text-door'
-                    : 'border-ink/20 bg-paper text-muted'
-              }`}
-            >
-              {s.state === 'done' || s.state === 'end' ? '✓' : i + 1}
-              <span className="sr-only">
-                {s.state === 'now' ? ', in progress' : s.state === 'todo' ? ', to come' : ', done'}
-              </span>
-            </span>
-            <div className="min-w-0 pt-0.5">
-              <h2 className={`text-lg font-semibold ${s.state === 'todo' ? 'text-muted' : ''}`}>{s.title}</h2>
-              <div className="mt-1 text-[0.9375rem] text-ink/80">{s.body}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
+      <section aria-labelledby="next" className="mt-6 rounded-[10px] bg-paper-deep p-5 sm:p-6">
+        <h2 id="next" className="text-[0.9375rem] font-bold">
+          What happens next
+        </h2>
+        <p className="mt-1.5 text-[0.9375rem] text-ink/85">{next}</p>
+      </section>
 
-      <p className="mt-10 border-t border-ink/15 pt-5 text-[0.875rem] text-muted">
-        Updates every 10 s{error ? ` (last try failed: ${error})` : ''}. Bookmark this page: the link is the only way
-        back to your knock.
+      <section aria-labelledby="where" className="mt-12">
+        <h2 id="where" className="font-display text-[1.75rem]">
+          Where your knock is
+        </h2>
+        <Timeline r={r} k={k} view="sender" />
+      </section>
+
+      <p className="mt-12 border-t border-ink/15 pt-5 text-[0.875rem] break-words text-muted">
+        Updates every 10 s{error ? ` (last try failed: ${error})` : ''}.{' '}
+        <a href={`${home}#knock`} className="underline">
+          Knock on {owner} again
+        </a>
       </p>
     </Narrow>
   )

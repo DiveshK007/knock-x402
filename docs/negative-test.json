@@ -1,7 +1,7 @@
 {
-  "hash": "0x4a16684f90c45012927235970ca579342c92c12b9acfcb0b563c9560abe7d4db",
+  "hash": "0x2932416c20538284b5f1f255d70a66cbfaa221f200b9fe4e9036117cb91b5060",
   "error": "SignerNotAuthorized",
-  "amount": "200000",
-  "balanceBefore": "200000",
-  "balanceAfter": "200000"
+  "amount": "600000",
+  "balanceBefore": "600000",
+  "balanceAfter": "600000"
 }
