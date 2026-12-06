@@ -281,3 +281,7 @@ prompts/        the build spec
 ## Built with AI
 
 Written with Claude Code (Claude Opus 5.5) from the spec in [prompts/knock-spec.md](prompts/knock-spec.md). Every file it wrote or assisted with is listed in [docs/AI_USAGE.md](docs/AI_USAGE.md); the human operator did the wallet, faucet, ENS and phone steps in [docs/MANUAL_STEPS.md](docs/MANUAL_STEPS.md).
+
+## License
+
+Code and docs: [MIT](LICENSE). The film's music (Sascha Ende, CC BY 4.0) and sound effects (Kenney, CC0) keep their own licenses.
