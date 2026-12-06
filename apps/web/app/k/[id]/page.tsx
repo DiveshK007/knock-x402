@@ -42,11 +42,11 @@ export default function KnockStatus() {
               setK(fromJson<Knock>(await x.text()))
               setError('')
             })
-            .catch((e) => gone || setError(e.message))
+            .catch((e) => gone || setError(e.message.split('\n')[0]))
         get()
         t = setInterval(() => document.hidden || get(), 10_000)
       },
-      (e) => gone || setError(e.message),
+      (e) => gone || setError(e.message.split('\n')[0]),
     )
     return () => {
       gone = true

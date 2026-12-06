@@ -336,7 +336,7 @@ export function KnockForm({ name, r, error: loadError }: HomeData) {
         </ol>
 
         {error && (
-          <p role="alert" className="rounded-lg border border-door/40 bg-door/5 p-3.5 text-[0.9375rem] text-door-deep">
+          <p role="alert" className="rounded-lg border border-door/40 bg-door/5 p-3.5 text-[0.9375rem] break-words text-door-deep">
             {error}
           </p>
         )}

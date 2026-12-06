@@ -13,7 +13,7 @@ export default function Docs() {
   const [error, setError] = useState('')
   useEffect(() => {
     const name = new URLSearchParams(location.search).get('name') || defaultName
-    load(name).then(setR, (e) => setError(e.message))
+    load(name).then(setR, (e) => setError(e.message.split('\n')[0]))
   }, [])
 
   const demo = demoKnocks()

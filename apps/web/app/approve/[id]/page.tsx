@@ -57,7 +57,7 @@ export default function Approve() {
   useEffect(() => {
     load(defaultName)
       .then(async (res) => (setR(res), await refresh(res)))
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(e.message.split('\n')[0]))
   }, [id])
 
   // Visitor mode: read the vault owner on chain, and the wallet's current account without a prompt (eth_accounts).
