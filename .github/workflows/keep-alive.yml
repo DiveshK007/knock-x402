@@ -1,10 +1,10 @@
 # Render's free web services sleep after 15 minutes without requests and lose their disk when they do.
-# Pinging /health every 5 minutes keeps the doorman awake (one service fits Render's 750 free hours a month).
+# Pinging /health every 10 minutes keeps the doorman awake (one service fits Render's 750 free hours a month).
 # The URL is the repository variable DOORMAN_URL (set with: gh variable set DOORMAN_URL --body <url>).
 name: keep-alive
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '*/10 * * * *' # inside Render's 15-minute idle window; GitHub runs short intervals late or not at all
   workflow_dispatch:
 permissions: {}
 jobs:
